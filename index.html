@@ -32,6 +32,16 @@
   }
   button:hover { background: rgba(255,255,255,.18); }
   button.on { background: #f2b84b; border-color: #f2b84b; color: #1c1c1c; }
+  #fx { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #fx button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; }
+  #fx i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--g); box-shadow: 0 0 8px rgba(255,255,255,.25); }
+  .slider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #b8c4c0; margin-top: 8px; }
+  .slider span { width: 66px; flex: none; }
+  .slider input { flex: 1; accent-color: #f2b84b; }
+  details summary { cursor: pointer; font-size: 12px; font-weight: 600; margin-top: 12px; color: #d7dfdc; }
+  #show { position: fixed; top: 14px; left: 14px; display: none; }
+  body.clean #panel, body.clean #hint { display: none; }
+  body.clean #show { display: block; }
   #hint { position: fixed; bottom: 12px; left: 14px; font-size: 11px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 </style>
 <script type="importmap">
@@ -43,26 +53,57 @@
 </head>
 <body>
 <div id="panel">
-  <h1>House model &mdash; front elevation</h1>
-  <p>Approximate massing from the blueprints and photos. 39 ft wide, 12:12 roofs, units in feet.</p>
+  <h1>House lighting design</h1>
+  <p>Front-accurate model from the blueprints and photos, with the planned permanent roof lights (WLED effects) and seasonal decor.</p>
+  <div class="sec">Time of day</div>
+  <div class="row" id="time">
+    <button data-time="day">Day</button>
+    <button data-time="dusk">Blue hour</button>
+    <button data-time="night">Night</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <button id="lights">Lights on</button>
+    <button id="hl">Plan highlights</button>
+    <button id="hide">Hide panel (H)</button>
+  </div>
+  <div class="sec">Roof light effect</div>
+  <div id="fx"></div>
+  <label class="slider"><span>Brightness</span><input type="range" id="bri" min="0.2" max="2" step="0.05" value="1"></label>
+  <label class="slider"><span>Speed</span><input type="range" id="spd" min="0" max="3" step="0.05" value="1"></label>
+  <div class="sec">Shrub net lights</div>
+  <div class="row" id="nets">
+    <button data-net="warm">Warm white</button>
+    <button data-net="match">Match roof</button>
+    <button data-net="multi">Multicolour</button>
+    <button data-net="off">Off</button>
+  </div>
+  <div class="sec">Camera</div>
   <div class="row">
+    <button data-view="hero">Street</button>
     <button data-view="front">Front</button>
     <button data-view="left">Left corner</button>
     <button data-view="right">Right corner</button>
     <button data-view="top">Top</button>
     <button data-view="outlet">Outlet</button>
     <button data-view="out1">Output 1 links</button>
-    <button id="night">Night + lights on</button>
-    <button id="hl">Highlights</button>
   </div>
-  <div id="legend"></div>
-  <p class="foot">Hover a row to isolate it; untick to hide. Dashed = unlit cable. Lengths from the report; model lengths are approximate.</p>
+  <details id="legendBox">
+    <summary>Components (plan legend)</summary>
+    <div id="legend"></div>
+    <p class="foot">Hover a row to isolate it; untick to hide. Dashed = unlit cable. Lengths from the report; model lengths are approximate.</p>
+  </details>
 </div>
+<button id="show">Show panel</button>
 <div id="hint">Drag to orbit &middot; right-drag to pan &middot; scroll to zoom</div>
 
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* Coordinates (feet): x = left→right as seen from the street (house spans 0..39),
    y = up, z = toward the street. The garage-wing gable wall is the plane z = 0;
@@ -77,11 +118,23 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 900);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.3, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.minDistance = 15; controls.maxDistance = 260;
+controls.minDistance = 6; controls.maxDistance = 260;
+
+// HDR pipeline: render → bloom (makes LEDs glow like a camera sees them) → tone map + sRGB.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .9, .45, .95);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// Seeded random so the textures and foliage look the same on every load.
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /* ---------- textures ---------- */
 function canvasTex(size, draw) {
@@ -91,47 +144,139 @@ function canvasTex(size, draw) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-// One tile = 4 ft × 4 ft: 6 bricks across, 18 courses.
-const brickTex = canvasTex(512, (g, s) => {
-  g.fillStyle = '#e3dcd2'; g.fillRect(0, 0, s, s);
-  const cols = ['#d6bfae', '#ccb19d', '#dccabb', '#c4a793', '#e2d2c4', '#d1b8a6', '#cdb6a8'];
-  const bw = s / 6, bh = s / 18;
-  for (let r = 0; r < 18; r++) for (let c = -1; c < 6; c++) {
-    g.fillStyle = cols[(Math.random() * cols.length) | 0];
-    g.fillRect(c * bw + (r % 2 ? bw / 2 : 0) + 1.5, r * bh + 1.5, bw - 3, bh - 3);
+// Colour + bump texture pair drawn from one layout. draw(g, b, s): g = colour context, b = bump context (grey = height).
+function texPair(size, draw, rep = 1) {
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; };
+  const cc = mk(), bc = mk();
+  draw(cc.getContext('2d'), bc.getContext('2d'), size);
+  const wrap = (c, srgb) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(rep, rep);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return [wrap(cc, true), wrap(bc, false)];
+}
+const speckle = (g, s, n, cols, r0, r1) => {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = cols[(rnd() * cols.length) | 0];
+    const r = r0 + rnd() * (r1 - r0); g.fillRect(rnd() * s, rnd() * s, r, r);
   }
+};
+// Brick: one tile = 4 ft × 4 ft, 6 bricks across, 18 courses; recessed light mortar.
+const [brickTex, brickBump] = texPair(1024, (g, b, s) => {
+  g.fillStyle = '#cfc5b8'; g.fillRect(0, 0, s, s);
+  b.fillStyle = '#303030'; b.fillRect(0, 0, s, s);
+  const cols = [[222, 206, 192], [214, 194, 178], [205, 184, 168], [228, 216, 204], [199, 176, 160], [216, 200, 190], [231, 222, 210]];
+  const bw = s / 6, bh = s / 18, m = 3;
+  for (let r = 0; r < 18; r++) for (let c = -1; c < 7; c++) {
+    const [R, G, B] = cols[(rnd() * cols.length) | 0], x = c * bw + (r % 2 ? bw / 2 : 0) + m, y = r * bh + m;
+    const grad = g.createLinearGradient(x, y, x + bw, y + bh);
+    grad.addColorStop(0, `rgb(${R},${G},${B})`); grad.addColorStop(1, `rgb(${R - 14},${G - 14},${B - 12})`);
+    g.fillStyle = grad; g.fillRect(x, y, bw - 2 * m, bh - 2 * m);
+    b.fillStyle = `rgb(${200 + rnd() * 40 | 0},${200},${200})`; b.fillRect(x, y, bw - 2 * m, bh - 2 * m);
+  }
+  speckle(g, s, 9000, ['rgba(120,96,80,.18)', 'rgba(255,255,255,.16)', 'rgba(90,70,60,.12)'], 1, 3);
+  speckle(b, s, 6000, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.2)'], 1, 3);
 });
-const shingleTex = canvasTex(256, (g, s) => {
-  g.fillStyle = '#34373b'; g.fillRect(0, 0, s, s);
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const v = 44 + Math.random() * 22;
-      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      g.fillRect(c * 32 + (r % 2 ? 16 : 0) - 16, r * 32 + 2, 31, 30);
-      g.fillRect(c * 32 + (r % 2 ? 16 : 0) + 240, r * 32 + 2, 31, 30);
+// Architectural shingles: staggered tabs of random width with shadow lines.
+const [shingleTex, shingleBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#2a2c30'; g.fillRect(0, 0, s, s); b.fillStyle = '#808080'; b.fillRect(0, 0, s, s);
+  const rows = 12, rh = s / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -rnd() * 40;
+    while (x < s) {
+      const w = 22 + rnd() * 40, v = 34 + rnd() * 26;
+      g.fillStyle = `rgb(${v},${v + 1},${v + 4})`; g.fillRect(x, r * rh, w - 1.5, rh);
+      b.fillStyle = `rgb(${150 + rnd() * 60 | 0},0,0)`; b.fillRect(x, r * rh, w - 1.5, rh);
+      x += w;
     }
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, r * 32, s, 2);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, r * rh, s, 3);
+    b.fillStyle = '#000'; b.fillRect(0, r * rh, s, 3);
+  }
+  speckle(g, s, 14000, ['rgba(255,255,255,.07)', 'rgba(0,0,0,.25)', 'rgba(120,110,90,.08)'], 1, 2.5);
+});
+const [grassTex, grassBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#5b7034'; g.fillRect(0, 0, s, s); b.fillStyle = '#777'; b.fillRect(0, 0, s, s);
+  for (let i = 0; i < 26000; i++) {
+    const x = rnd() * s, y = rnd() * s, l = 3 + rnd() * 7, h = 70 + rnd() * 30;
+    g.strokeStyle = `hsl(${h},${35 + rnd() * 25}%,${22 + rnd() * 22}%)`; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 3, y - l); g.stroke();
+    b.strokeStyle = rnd() > .5 ? '#bbb' : '#444'; b.beginPath(); b.moveTo(x, y); b.lineTo(x, y - l); b.stroke();
+  }
+}, 60);
+const [concTex, concBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#b3afa6'; g.fillRect(0, 0, s, s); b.fillStyle = '#999'; b.fillRect(0, 0, s, s);
+  speckle(g, s, 30000, ['rgba(0,0,0,.06)', 'rgba(255,255,255,.08)', 'rgba(90,80,60,.06)'], 1, 4);
+  speckle(b, s, 9000, ['rgba(0,0,0,.2)', 'rgba(255,255,255,.2)'], 1, 3);
+  g.fillStyle = 'rgba(60,55,50,.55)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s);   // control joints every 4 ft
+  b.fillStyle = '#000'; b.fillRect(0, 0, s, 4); b.fillRect(0, 0, 4, s);
+});
+const [roadTex, roadBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#3c3e41'; g.fillRect(0, 0, s, s); b.fillStyle = '#888'; b.fillRect(0, 0, s, s);
+  speckle(g, s, 40000, ['rgba(255,255,255,.07)', 'rgba(0,0,0,.25)', 'rgba(150,140,120,.08)'], 1, 3);
+  speckle(b, s, 20000, ['#fff', '#000'], 1, 2.5);
+});
+const [mulchTex, mulchBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#4a2a1e'; g.fillRect(0, 0, s, s); b.fillStyle = '#555'; b.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * s, y = rnd() * s, a = rnd() * Math.PI, l = 4 + rnd() * 12;
+    g.strokeStyle = `hsl(${12 + rnd() * 16},${40 + rnd() * 20}%,${12 + rnd() * 18}%)`; g.lineWidth = 2 + rnd() * 2;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    b.strokeStyle = '#ddd'; b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); b.stroke();
   }
 });
+const [leafTex, leafBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#1f3a1d'; g.fillRect(0, 0, s, s); b.fillStyle = '#333'; b.fillRect(0, 0, s, s);
+  for (let i = 0; i < 7000; i++) {
+    const x = rnd() * s, y = rnd() * s, r = 3 + rnd() * 6, a = rnd() * Math.PI;
+    g.fillStyle = `hsl(${95 + rnd() * 30},${30 + rnd() * 25}%,${12 + rnd() * 20}%)`;
+    g.beginPath(); g.ellipse(x, y, r, r * .55, a, 0, Math.PI * 2); g.fill();
+    b.fillStyle = `rgb(${120 + rnd() * 135 | 0},0,0)`; b.beginPath(); b.ellipse(x, y, r, r * .55, a, 0, Math.PI * 2); b.fill();
+  }
+});
+// Neutral foliage for trees: tinted per tree with its autumn colour.
+const [foliageTex, foliageBump] = texPair(512, (g, b, s) => {
+  g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, s, s); b.fillStyle = '#333'; b.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * s, y = rnd() * s, r = 2 + rnd() * 5, a = rnd() * Math.PI, l = 30 + rnd() * 55 | 0;
+    g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(x, y, r, r * .6, a, 0, Math.PI * 2); g.fill();
+    b.fillStyle = `rgb(${l * 2},0,0)`; b.beginPath(); b.ellipse(x, y, r, r * .6, a, 0, Math.PI * 2); b.fill();
+  }
+});
+// Interior blinds seen through the glass (the house has white blinds / shutters).
+const blindsTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 16; i++) {
+    const gr = g.createLinearGradient(0, i * 16, 0, i * 16 + 16);
+    gr.addColorStop(0, '#f4efe6'); gr.addColorStop(.75, '#d9d2c6'); gr.addColorStop(1, '#8a8378');
+    g.fillStyle = gr; g.fillRect(0, i * 16, 64, 16);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
 
 /* ---------- materials ---------- */
+const std = o => new THREE.MeshStandardMaterial(o);
 const M = {
-  brick:  new THREE.MeshStandardMaterial({ map: brickTex, roughness: .95 }),
-  quoin:  new THREE.MeshStandardMaterial({ map: brickTex, color: 0xf2ece6, roughness: .95 }),
-  roof:   new THREE.MeshStandardMaterial({ map: shingleTex, roughness: .9, side: THREE.DoubleSide }),
-  trim:   new THREE.MeshStandardMaterial({ color: 0x3a3733, roughness: .7 }),
-  metal:  new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .45, metalness: .6, side: THREE.DoubleSide }),
-  glass:  new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: .6, emissive: 0xffb65c, emissiveIntensity: 0 }),
-  door:   new THREE.MeshStandardMaterial({ color: 0x17707a, roughness: .5 }),
-  garage: new THREE.MeshStandardMaterial({ color: 0x4a443e, roughness: .8 }),
-  lawn:   new THREE.MeshStandardMaterial({ color: 0x6f8f4a, roughness: 1 }),
-  mulch:  new THREE.MeshStandardMaterial({ color: 0x6b4634, roughness: 1 }),
-  conc:   new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 1 }),
-  road:   new THREE.MeshStandardMaterial({ color: 0x4b4d50, roughness: 1 }),
-  shrub:  new THREE.MeshStandardMaterial({ color: 0x2f4a2b, roughness: 1, flatShading: true }),
-  maple:  new THREE.MeshStandardMaterial({ color: 0x8e2b2b, roughness: 1, flatShading: true }),
-  trunk:  new THREE.MeshStandardMaterial({ color: 0x4a3a2e, roughness: 1 }),
-  led:    new THREE.MeshBasicMaterial({ color: 0xffd9a0 }),
+  brick:  std({ map: brickTex, bumpMap: brickBump, bumpScale: 1.2, roughness: .92, color: 0xeee2d6 }),
+  quoin:  std({ map: brickTex, bumpMap: brickBump, bumpScale: 1.2, color: 0xfaf4ee, roughness: .9 }),
+  roof:   std({ map: shingleTex, bumpMap: shingleBump, bumpScale: 1.5, roughness: .85, side: THREE.DoubleSide }),
+  trim:   std({ color: 0x35322e, roughness: .55 }),
+  metal:  std({ color: 0x1a1b1d, roughness: .55, metalness: .5, side: THREE.DoubleSide }),
+  glass:  new THREE.MeshPhysicalMaterial({ map: blindsTex, emissiveMap: blindsTex, emissive: 0xffb25e, emissiveIntensity: 0,
+            roughness: .6, clearcoat: .7, clearcoatRoughness: .15 }),
+  glass2: new THREE.MeshPhysicalMaterial({ map: blindsTex, emissiveMap: blindsTex, emissive: 0xffc98a, emissiveIntensity: 0,
+            roughness: .6, clearcoat: .7, clearcoatRoughness: .15 }),
+  door:   new THREE.MeshPhysicalMaterial({ color: 0x0f5f68, roughness: .35, clearcoat: .8, clearcoatRoughness: .1 }),
+  garage: std({ color: 0x4a443e, roughness: .8 }),
+  lawn:   std({ map: grassTex, bumpMap: grassBump, bumpScale: 2, roughness: 1, color: 0xc4c09a }),
+  mulch:  std({ map: mulchTex, bumpMap: mulchBump, bumpScale: 2, roughness: 1 }),
+  conc:   std({ map: concTex, bumpMap: concBump, bumpScale: 1.5, roughness: .95 }),
+  road:   std({ map: roadTex, bumpMap: roadBump, bumpScale: 1.5, roughness: .9 }),
+  shrub:  std({ map: leafTex, bumpMap: leafBump, bumpScale: 3, roughness: .85, color: 0xb8c8a8 }),
+  maple:  std({ bumpMap: leafBump, bumpScale: 3, roughness: .85, color: 0x7a1c18 }),
+  trunk:  std({ color: 0x3e3129, roughness: 1 }),
 };
 
 /* ---------- geometry helpers ---------- */
@@ -180,17 +325,18 @@ function hipBack(x0, x1, zF, zB, eY) {
   faces([[A, B, R1], [A, R1, R2, C], [B, D, R2, R1]], M.roof);
 }
 // Window built facing +z with its sill centre at the group origin.
+let winCount = 0;
 function win(w, h, { cols = 2, rows = 2, arch = false, sill = true } = {}) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), gm = winCount++ % 3 ? M.glass : M.glass2;   // vary the interior light a little
   const b = (bw, bh, bd, x, y, mat) => { const m = add(new THREE.BoxGeometry(bw, bh, bd), mat, g); m.position.set(x, y, 0); return m; };
   b(w + .5, h + .5, .3, 0, h / 2, M.trim);
-  b(w, h, .38, 0, h / 2, M.glass);
+  b(w, h, .38, 0, h / 2, gm);
   for (let i = 1; i < cols; i++) b(.14, h, .46, -w / 2 + i * w / cols, h / 2, M.trim);
   for (let i = 1; i < rows; i++) b(w, .12, .46, 0, i * h / rows, M.trim);
   if (sill) b(w + .9, .28, .5, 0, -.3, M.quoin);
   if (arch) {
     const f = add(new THREE.CircleGeometry(w / 2 + .25, 24, 0, Math.PI), M.trim, g); f.position.set(0, h + .1, .16);
-    const p = add(new THREE.CircleGeometry(w / 2 - .05, 24, 0, Math.PI), M.glass, g); p.position.set(0, h + .1, .2);
+    const p = add(new THREE.CircleGeometry(w / 2 - .05, 24, 0, Math.PI), gm, g); p.position.set(0, h + .1, .2);
     b(.14, w / 2, .46, 0, h + w / 4, M.trim);
   }
   scene.add(g);
@@ -320,8 +466,22 @@ box(-150, 150, 0, .04, 46.2, 80, M.road);            // street
 box(44, 60, 0, .08, -45, 45.5, M.conc);              // driveway (right)
 box(39, 44, 0, .08, -21, -1, M.conc);                // apron to the side-entry garage
 
+// Lumpy organic blob: smooth sphere displaced by a few random waves (merged vertices → smooth normals).
+function lumpy(detail = 5, amp = .1, uvs = .5) {
+  let g = new THREE.IcosahedronGeometry(1, detail);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const waves = Array.from({ length: 7 }, (_, i) => [new THREE.Vector3(rnd() - .5, rnd() - .5, rnd() - .5).normalize(), 2 + i * 2.2 + rnd() * 2, rnd() * 6.28]);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let d = 0; waves.forEach(([dir, f, ph], k) => d += Math.sin(v.dot(dir) * f + ph) / (1 + k * .45));
+    v.multiplyScalar(1 + amp * d / 2.4); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return worldUV(g, uvs);
+}
 function shrub(x, z, rx, ry, rz = rx, mat = M.shrub) {
-  const m = add(new THREE.IcosahedronGeometry(1, 2), mat);
+  const m = add(lumpy(5, .09), mat);
   m.scale.set(rx, ry, rz); m.position.set(x, ry * .85, z); return m;
 }
 const netted = [];                                                   // shrubs that get net lights (report p.4)
@@ -335,18 +495,52 @@ shrub(-13, -2, 4.5, 1.8, 2.5); shrub(-20, -2, 3.5, 1.9, 2.5);        // side hed
   const t = add(new THREE.CylinderGeometry(.12, .18, 2.6, 6), M.trunk); t.position.set(30.2, 1.3, 4.6);
   const c = shrub(30.2, 4.6, 2.3, 1.2, 2.0, M.maple); c.position.y = 3.2;
 }
+// Tree: trunk with a few limbs and a crown built from several leafy clumps.
 function tree(x, z, h, color) {
-  const t = add(new THREE.CylinderGeometry(.5, .8, h * .5, 7), M.trunk); t.position.set(x, h * .25, z);
-  const c = add(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }));
-  c.scale.set(h * .33, h * .38, h * .33); c.position.set(x, h * .68, z);
+  const t = add(new THREE.CylinderGeometry(.35, .9, h * .62, 9), M.trunk); t.position.set(x, h * .31, z);
+  const mat = std({ map: foliageTex, bumpMap: foliageBump, bumpScale: 3, roughness: .9, color });
+  const n = 6 + (rnd() * 4 | 0);
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, r = rnd() * h * .2, s = h * (.16 + rnd() * .1);
+    const c = add(lumpy(3, .16, .1), mat);
+    c.scale.set(s, s * (.8 + rnd() * .3), s);
+    c.position.set(x + Math.cos(a) * r, h * (.6 + rnd() * .25), z + Math.sin(a) * r);
+    const limb = add(new THREE.CylinderGeometry(.12, .3, s * 1.6, 6), M.trunk);
+    limb.position.set(x + Math.cos(a) * r * .5, h * .5, z + Math.sin(a) * r * .5);
+    limb.lookAt(c.position); limb.rotateX(Math.PI / 2);
+  }
 }
-[[-28, -62, 46, 0x9a7a3a], [-8, -72, 52, 0x4c6b3a], [12, -68, 48, 0xa8843c], [34, -74, 55, 0x8a4a3a], [56, -60, 50, 0x9c3f3a],
- [72, -30, 44, 0x8c5a3a], [-45, -30, 40, 0x7b6a3a], [84, -70, 50, 0x5a6b3a], [-60, -70, 50, 0x8a6a3a]].forEach(a => tree(...a));
+// Autumn canopy behind the house (as in the photo): golds, rusts, a red maple on the right, one evergreen.
+[[-28, -62, 46, 0xd8b070], [-8, -72, 52, 0x8aa070], [12, -68, 48, 0xe0b868], [34, -74, 55, 0xd08a68], [56, -60, 50, 0xe07060],
+ [72, -30, 44, 0xd8906a], [-45, -30, 40, 0xc0a870], [84, -70, 50, 0x98a878], [-60, -70, 50, 0xd0a070], [0, -88, 58, 0x6a8a68],
+ [30, -95, 60, 0xc89a68], [62, -92, 54, 0xb0a070]].forEach(a => tree(...a));
+
+// Neighbouring houses for context: stucco on the left, red brick on the right.
+function neighbour(x0, x1, z0, z1, h, wall, roofCol) {
+  const wm = std({ color: wall, roughness: .95, map: wall === 0x8a3b2e ? brickTex : null, bumpMap: wall === 0x8a3b2e ? brickBump : null, bumpScale: .6 });
+  box(x0, x1, 0, h, z0, z1, wm);
+  const w = x1 - x0, d = z1 - z0, roof = add(new THREE.ConeGeometry(Math.hypot(w, d) / 2 * 1.02, h * .55, 4, 1), std({ map: shingleTex, bumpMap: shingleBump, color: roofCol, roughness: .85 }));
+  roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.hypot(w, d) * 1.42, 1, d / Math.hypot(w, d) * 1.42);
+  roof.position.set((x0 + x1) / 2, h + h * .275, (z0 + z1) / 2);
+  const lit = new THREE.MeshPhysicalMaterial({ map: blindsTex, emissiveMap: blindsTex, emissive: 0xffb870, emissiveIntensity: 0, clearcoat: 1, roughness: .6 });
+  neighbourWindows.push(lit);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+    const wx = x0 + w * (.22 + i * .28);
+    box(wx - 1.3, wx + 1.3, 3 + j * 9, 7.6 + j * 9, z1, z1 + .15, (i + j) % 2 ? lit : M.glass2);
+  }
+}
+const neighbourWindows = [];
+neighbour(-48, -16, -42, -6, 20, 0xa8977f, 0x8a8a8a);
+neighbour(70, 100, -40, -6, 19, 0x8a3b2e, 0x8a8a8a);
+// Mailbox at the curb
+box(47.6, 47.8, 0, 3.6, 41.2, 41.4, M.trim);
+box(47.1, 48.3, 3.6, 4.4, 40.6, 42.4, M.trim);
 
 /* ================= COMPONENTS (report layout; each one colour-coded and listed in the panel) ================= */
 const COMPONENTS = [];
-const nightOnly = [];                                  // things that only show at night (LEDs, net-light dots)
-M.bulb = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffb54d, emissiveIntensity: 0 });
+const NET = {};                                        // shrub net bulbs
+M.bulb = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffb54d, emissiveIntensity: 0, toneMapped: false });
+M.lantern = new THREE.MeshStandardMaterial({ color: 0xf2e6cc, emissive: 0xff9a3c, emissiveIntensity: 0, roughness: .3 });
 const V = a => new THREE.Vector3(...a);
 const plen = pts => pts.slice(1).reduce((s, p, i) => s + V(p).distanceTo(V(pts[i])), 0);
 
@@ -402,16 +596,31 @@ function hlArrows(c, pts, size = .32) {
 function hlHalo(c, pos, r = .5) {
   const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), c.ghost); s.position.set(...pos); c.hl.add(s);
 }
-const ledGeo = new THREE.SphereGeometry(.13, 8, 6);
-function run(c, points, spacing = 100 / 72) {          // 72 LEDs per 100 ft, shown at night
-  const leds = new THREE.Group(); c.g.add(leds); nightOnly.push(leds);
+const LEDS = [];                                        // every roof LED: { p, mesh, i }
+const lightMeshes = [];                                 // things shown only while the lights are on
+const ledCore = new THREE.SphereGeometry(.075, 10, 8);
+const puckGeo = new THREE.BoxGeometry(.3, .13, .3);
+const puckMat = std({ color: 0x121315, roughness: .45 });
+function run(c, points, spacing = 100 / 72) {          // 72 LEDs per 100 ft (ASAHOM Pro, 100 ft)
+  const pos = [];
   let carry = spacing / 2;
   for (let i = 0; i < points.length - 1; i++) {
     const a = V(points[i]), b = V(points[i + 1]), L = a.distanceTo(b);
     let d = carry;
-    for (; d <= L; d += spacing) { const m = new THREE.Mesh(ledGeo, M.led); m.position.lerpVectors(a, b, d / L); leds.add(m); }
+    for (; d <= L; d += spacing) pos.push(a.clone().lerp(b, d / L));
     carry = d - L;
   }
+  const mesh = new THREE.InstancedMesh(ledCore, new THREE.MeshBasicMaterial({ toneMapped: false }), pos.length);
+  const pucks = new THREE.InstancedMesh(puckGeo, puckMat, pos.length);
+  const m4 = new THREE.Matrix4(), white = new THREE.Color(1, 1, 1);
+  pos.forEach((p, i) => {
+    pucks.setMatrixAt(i, m4.makeTranslation(p.x, p.y + .03, p.z));
+    mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y - .06, p.z + .05));
+    mesh.setColorAt(i, white);
+    LEDS.push({ p, mesh, i });
+  });
+  pucks.castShadow = true;
+  c.g.add(pucks, mesh); lightMeshes.push(mesh);
   hlLine(c, points);
   return plen(points);
 }
@@ -493,13 +702,22 @@ const CTRL = [17.72, 7.5, -8.5];
 {
   const c = comp('Seasonal decor', 'Shrub net lights', '10 nets, 4 × 6 ft warm white', 0xb388ff);
   const wire = new THREE.MeshBasicMaterial({ color: 0xb388ff, wireframe: true });
-  const dots = new THREE.PointsMaterial({ color: 0xffd38a, size: .22 });
-  const dotGeo = new THREE.IcosahedronGeometry(1.03, 4);
+  const spots = [];
   netted.forEach(s => {
     const w = new THREE.Mesh(s.geometry, wire); w.position.copy(s.position); w.scale.copy(s.scale).multiplyScalar(1.03); c.hl.add(w);
-    const p = new THREE.Points(dotGeo, dots); p.position.copy(s.position); p.scale.copy(s.scale);
-    c.g.add(p); nightOnly.push(p);
+    s.updateMatrixWorld();
+    const pa = s.geometry.attributes.position, n = Math.min(420, Math.max(40, s.scale.x * s.scale.y * 30 | 0));
+    for (let k = 0; k < n; k++) {
+      const v = new THREE.Vector3().fromBufferAttribute(pa, rnd() * pa.count | 0).multiplyScalar(1.02);
+      if (v.y < -.55) continue;                                       // nets don't reach the very bottom
+      spots.push(v.applyMatrix4(s.matrixWorld));
+    }
   });
+  NET.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length);
+  const m4 = new THREE.Matrix4();
+  spots.forEach((p, i) => { NET.mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)); NET.mesh.setColorAt(i, new THREE.Color()); });
+  NET.pos = spots; NET.var = spots.map(() => .55 + rnd() * .45);
+  c.g.add(NET.mesh); lightMeshes.push(NET.mesh);
   hlLabel(c, 'Net lights', [-3.5, 9.4, -3.5], 1.2);
 }
 {
@@ -549,38 +767,160 @@ const CTRL = [17.72, 7.5, -8.5];
   [12.5, 18.1].forEach(x => [5, 13, 21].forEach(z => {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 1.5, 8), black); post.position.set(x, .75, z); post.castShadow = true; c.g.add(post);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(.32, .25, 4), black); cap.position.set(x, 2.25, z); cap.rotation.y = Math.PI / 4; c.g.add(cap);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(.38, .5, .38), M.bulb); lamp.position.set(x, 1.85, z); c.g.add(lamp);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(.3, .42, .3), M.lantern); lamp.position.set(x, 1.85, z); c.g.add(lamp);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.7, .07, 8, 28), c.mat); ring.rotation.x = Math.PI / 2; ring.position.set(x, .15, z); c.hl.add(ring);
   }));
   hlLabel(c, 'Lanterns', [20.6, 3.2, 13], 1.1);
 }
 
-const glows = [[6.3, 15.5, -6, 22], [6.3, 8, -4.5, 16], [15.3, 8.5, -7.5, 12], [22, 17, 3, 22], [35, 17, 3, 22], [28.5, 23, 3, 16]]
-  .map(([x, y, z, dist]) => { const l = new THREE.PointLight(0xffc680, 0, dist, 1.6); l.position.set(x, y, z); scene.add(l); return l; });
+/* ================= LIGHTS THAT ILLUMINATE THE HOUSE ================= */
+// Coloured glow the roof LEDs throw onto the brick and roof: one point light per cluster of ~7 LEDs, coloured live.
+const CLUSTERS = [];
+new Set(LEDS.map(L => L.mesh)).forEach(mesh => {           // clusters never span two runs
+  const run = LEDS.filter(L => L.mesh === mesh), n = Math.max(1, Math.round(run.length / 7));
+  for (let j = 0; j < n; j++) {
+    const grp = run.slice(Math.floor(j * run.length / n), Math.floor((j + 1) * run.length / n)), mid = new THREE.Vector3();
+    grp.forEach(L => mid.add(L.p)); mid.divideScalar(grp.length);
+    const l = new THREE.PointLight(0xffffff, 0, 13, 2); l.position.copy(mid).add(new THREE.Vector3(0, .1, 1.5));
+    scene.add(l); CLUSTERS.push({ grp, l, col: new THREE.Color() });
+  }
+});
+// Porch sconce (right of the door) and the six walkway lanterns.
+const warmLights = [];
+{
+  box(17.25, 17.6, 5.9, 6.7, ENTRY_Z + .15, ENTRY_Z + .45, M.trim);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(.2, .35, .2), M.lantern); b.position.set(17.42, 6.3, ENTRY_Z + .35); scene.add(b);
+  const l = new THREE.PointLight(0xffb060, 0, 9, 2); l.position.set(17.1, 6.3, ENTRY_Z + 1); scene.add(l); warmLights.push([l, 3]);
+}
+[12.5, 18.1].forEach(x => [5, 13, 21].forEach(z => {
+  const l = new THREE.PointLight(0xffa850, 0, 6, 2); l.position.set(x, 1.85, z); scene.add(l); warmLights.push([l, .7]);
+}));
+// Lamp light spilling from the windows onto the lawn and shrubs.
+[[6.3, 2.5, -1.5], [28.5, 2.5, 3.5], [28.5, 12.5, 3.5]].forEach(p => {
+  const l = new THREE.PointLight(0xffb870, 0, 10, 2); l.position.set(...p); scene.add(l); warmLights.push([l, .45]);
+});
 
-/* ================= LIGHTING / MODES ================= */
-const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x6d6a5c, 1);
+/* ================= SKY, TIME OF DAY ================= */
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, bot: { value: new THREE.Color() },
+              glowCol: { value: new THREE.Color() }, glowDir: { value: new THREE.Vector3(.35, .04, -1).normalize() }, glowAmt: { value: 0 } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 top, mid, bot, glowCol, glowDir; uniform float glowAmt; varying vec3 vDir;
+    void main(){ vec3 d = normalize(vDir); float h = d.y;
+      vec3 c = mix(mid, top, smoothstep(.05, .7, h));
+      c = mix(bot, c, smoothstep(-.02, .22, h));
+      float g = pow(max(dot(d, glowDir), 0.), 5.) * (1. - smoothstep(0., .45, h));
+      c += glowCol * g * glowAmt;
+      gl_FragColor = vec4(c, 1.); }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMat); scene.add(sky);
+const stars = (() => {
+  const pts = [];
+  for (let i = 0; i < 1800; i++) {
+    const a = rnd() * 6.28, h = Math.pow(rnd(), .7) * 1.45 + .08;
+    pts.push(Math.cos(a) * Math.cos(h) * 850, Math.sin(h) * 850, Math.sin(a) * Math.cos(h) * 850);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const m = new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, transparent: true, opacity: 1, fog: false, toneMapped: false });
+  const p = new THREE.Points(g, m); scene.add(p); return p;
+})();
+const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMat));
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null;
+
+const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x4d4a3c, 1);
 const sun = new THREE.DirectionalLight(0xfff3e0, 1);
-sun.position.set(-25, 70, 75); sun.target.position.set(19.5, 5, -15);
+sun.position.set(-30, 60, 70); sun.target.position.set(19.5, 5, -15);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 260 });
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; sun.shadow.radius = 4;
 scene.add(hemi, sun, sun.target);
 
-let night = false;
-function setNight(on) {
-  night = on;
-  scene.background = new THREE.Color(on ? 0x1a2740 : 0xb9c7d4);
-  scene.fog = new THREE.Fog(scene.background, 160, 420);
-  hemi.intensity = on ? 0.32 : 1.15; hemi.color.set(on ? 0x6f86b8 : 0xdfe9f5);
-  sun.intensity = on ? 0.12 : 2.1; sun.color.set(on ? 0x8fa6d8 : 0xfff3e0);
-  renderer.toneMappingExposure = on ? 1.15 : 1.0;
-  M.glass.emissiveIntensity = on ? 0.75 : 0;
-  M.bulb.emissiveIntensity = on ? 2.2 : 0;
-  nightOnly.forEach(o => o.visible = on);
-  glows.forEach(l => l.intensity = on ? 28 : 0);
-  document.getElementById('night').classList.toggle('on', on);
-  setHighlights(!on);                     // colour highlights by day, real lights by night
+const TIMES = {
+  day:   { top: [.10, .25, .70], mid: [.38, .56, .86], bot: [.72, .76, .80], glow: [1, .9, .75], ga: .25,
+           sun: [0xfff1dc, 2.5], hemi: [0xcfe0f5, .6], exp: .85, win: 0, bloom: [.18, .35, 1.2], stars: 0, fog: .0015 },
+  dusk:  { top: [.004, .012, .05], mid: [.02, .05, .16], bot: [.30, .17, .16], glow: [1, .38, .12], ga: 1.1,
+           sun: [0x8aa2ff, .12], hemi: [0x6f8ad0, .1], exp: 1.35, win: .27, bloom: [1.0, .5, .9], stars: .35, fog: .0028 },
+  night: { top: [.0006, .001, .004], mid: [.0015, .003, .011], bot: [.012, .013, .024], glow: [1, .55, .25], ga: .1,
+           sun: [0x7e90c8, .045], hemi: [0x50608e, .03], exp: 1.6, win: .4, bloom: [1.15, .55, .85], stars: 1, fog: .0032 },
+};
+let timeOfDay = 'dusk', lightsOn = true;
+function setTime(name) {
+  const T = TIMES[name] || TIMES.dusk; timeOfDay = TIMES[name] ? name : 'dusk';
+  const u = skyMat.uniforms;
+  u.top.value.setRGB(...T.top); u.mid.value.setRGB(...T.mid); u.bot.value.setRGB(...T.bot);
+  u.glowCol.value.setRGB(...T.glow); u.glowAmt.value = T.ga;
+  sun.color.set(T.sun[0]); sun.intensity = T.sun[1]; sun.castShadow = timeOfDay === 'day';
+  hemi.color.set(T.hemi[0]); hemi.intensity = T.hemi[1];
+  renderer.toneMappingExposure = T.exp;
+  [bloom.strength, bloom.radius, bloom.threshold] = T.bloom;
+  stars.material.opacity = T.stars; stars.visible = T.stars > 0;
+  scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(...T.bot).lerp(new THREE.Color().setRGB(...T.mid), .5), T.fog);
+  [M.glass, M.glass2, ...neighbourWindows].forEach(m => m.emissiveIntensity = T.win);
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(envScene, .02); scene.environment = envRT.texture;
+  document.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('on', b.dataset.time === timeOfDay));
+  applyLights();
+}
+function applyLights() {
+  const dark = timeOfDay !== 'day';
+  lightMeshes.forEach(m => m.visible = lightsOn);
+  M.bulb.emissiveIntensity = lightsOn ? (dark ? 3 : 1.2) : 0;
+  M.lantern.emissiveIntensity = lightsOn && dark ? 1.6 : 0;
+  warmLights.forEach(([l, i]) => l.intensity = lightsOn && dark ? i : 0);
+  document.getElementById('lights').classList.toggle('on', lightsOn);
+}
+
+/* ================= LIGHT EFFECTS (what the WLED controller can do) ================= */
+const C = (r, g, b) => new THREE.Color(r, g, b);
+const PAL = {
+  red: C(1, .03, .02), green: C(.03, 1, .08), blue: C(.04, .18, 1), amber: C(1, .42, .02), magenta: C(1, .04, .45),
+  warm: C(1, .58, .26), gold: C(1, .62, .1), white: C(.95, .92, 1), ice: C(.25, .55, 1), purple: C(.55, .1, 1),
+};
+const hash = i => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); };
+const FX = {
+  festive: { name: 'Festive', sw: 'conic-gradient(#ff2a2a 0 25%,#2bd94a 0 50%,#ffd27a 0 75%,#ffb21a 0)',
+             f: (k, p, t, c) => c.copy([PAL.red, PAL.green, PAL.warm, PAL.gold][k % 4]).multiplyScalar(.75 + .25 * Math.sin(t * 1.6 + k * .9)) },
+  warm:    { name: 'Warm white', sw: 'radial-gradient(#fff3d6,#ffb04a)', f: (k, p, t, c) => c.copy(PAL.warm) },
+  classic: { name: 'Classic C9', sw: 'conic-gradient(#ff2a2a 0 20%,#2bd94a 0 40%,#3a6bff 0 60%,#ff9a1a 0 80%,#ff3aa8 0)',
+             f: (k, p, t, c) => c.copy([PAL.red, PAL.green, PAL.blue, PAL.amber, PAL.magenta][k % 5]) },
+  candy:   { name: 'Candy cane', sw: 'repeating-linear-gradient(45deg,#ff2a2a 0 4px,#fff 4px 8px)',
+             f: (k, p, t, c) => c.copy(((k + t * 3) % 6) < 3 ? PAL.red : PAL.white) },
+  rainbow: { name: 'Rainbow wave', sw: 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)',
+             f: (k, p, t, c) => c.setHSL(((p.x / 45 + p.y / 90 - t * .12) % 1 + 1) % 1, 1, .5) },
+  chase:   { name: 'Red-green chase', sw: 'linear-gradient(90deg,#ff2a2a 50%,#2bd94a 50%)',
+             f: (k, p, t, c) => { const ph = (k / 3 + t * 1.5) % 2; c.copy(ph < 1 ? PAL.red : PAL.green).multiplyScalar(.35 + .65 * Math.abs(Math.sin(ph * Math.PI))); } },
+  twinkle: { name: 'Twinkle', sw: 'radial-gradient(#fff 0 20%,#ffcf8a 30%,#b8742a)',
+             f: (k, p, t, c) => { const s = Math.pow(Math.max(0, Math.sin(t * (1.5 + hash(k) * 2) + hash(k + 9) * 40)), 24); c.copy(PAL.warm).multiplyScalar(.45).lerp(PAL.white, s).multiplyScalar(1 + s * 1.5); } },
+  icicle:  { name: 'Icicle', sw: 'linear-gradient(#fff,#5fa8ff)',
+             f: (k, p, t, c) => { const d = ((p.y / 6 + p.x / 30 - t * .6) % 1 + 1) % 1; c.copy(PAL.ice).lerp(PAL.white, Math.pow(d, 6)).multiplyScalar(.6 + Math.pow(d, 6) * 1.4); } },
+  royal:   { name: 'Royal', sw: 'linear-gradient(90deg,#8a2bff 50%,#ffc23a 50%)',
+             f: (k, p, t, c) => c.copy(k % 2 ? PAL.gold : PAL.purple).multiplyScalar(.7 + .3 * Math.sin(t + k * .5)) },
+  patriot: { name: 'Red-white-blue', sw: 'linear-gradient(90deg,#ff2a2a 33%,#fff 33% 66%,#3a6bff 66%)',
+             f: (k, p, t, c) => c.copy([PAL.red, PAL.white, PAL.blue][Math.floor(k / 2 + t * .8) % 3]) },
+};
+let fx = 'festive', netMode = 'warm', bri = 1, spd = 1;
+const tmp = new THREE.Color();
+function updateLights(t) {
+  if (!lightsOn) { CLUSTERS.forEach(c => c.l.intensity = 0); return; }
+  const dark = timeOfDay !== 'day', f = FX[fx].f, gain = 5 * bri;
+  LEDS.forEach((L, k) => { f(k, L.p, t, tmp); L.c = (L.c || new THREE.Color()).copy(tmp); L.mesh.setColorAt(L.i, tmp.multiplyScalar(gain)); });
+  new Set(LEDS.map(L => L.mesh)).forEach(m => m.instanceColor.needsUpdate = true);
+  CLUSTERS.forEach(c => {
+    c.col.setRGB(0, 0, 0); c.grp.forEach(L => c.col.add(L.c)); c.col.multiplyScalar(1 / c.grp.length);
+    c.l.color.copy(c.col); c.l.intensity = dark ? 14 * bri : 0;
+  });
+  if (NET.mesh) {
+    NET.mesh.visible = lightsOn && netMode !== 'off';
+    NET.pos.forEach((p, i) => {
+      if (netMode === 'match') f(i, p, t, tmp);
+      else if (netMode === 'multi') tmp.copy([PAL.red, PAL.green, PAL.blue, PAL.amber, PAL.magenta][i % 5]);
+      else tmp.copy(PAL.warm);
+      NET.mesh.setColorAt(i, tmp.multiplyScalar(NET.var[i] * 3.2 * bri));
+    });
+    NET.mesh.instanceColor.needsUpdate = true;
+  }
 }
 
 /* ---------- legend: one colour-coded row per component ---------- */
@@ -589,7 +929,7 @@ function refresh() {
   COMPONENTS.forEach(c => { c.g.visible = c.on; c.hl.visible = hlOn && (!focus || focus === c); });
   document.getElementById('hl').classList.toggle('on', hlOn);
 }
-function setHighlights(on) { hlOn = on; refresh(); }
+function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementById('legendBox').open = true; }
 {
   const list = document.getElementById('legend');
   let section = '';
@@ -614,7 +954,8 @@ function setHighlights(on) { hlOn = on; refresh(); }
 }
 
 const VIEWS = {
-  front: [[11, 5.5, 82], [11, 12.5, -6]],
+  hero:  [[2, 5.2, 60],   [19, 11.5, -6]],
+  front: [[11, 5.5, 82],  [11, 12.5, -6]],
   left:  [[-32, 16, 52],  [17, 11, -8]],
   right: [[78, 18, 50],   [22, 11, -10]],
   top:   [[19.5, 135, 12], [19.5, 0, -14]],
@@ -622,20 +963,50 @@ const VIEWS = {
   out1:  [[-2, 12, 30],   [2, 12, -8]],
 };
 function setView(name) {
-  const [p, t] = VIEWS[name] || VIEWS.front;
+  const [p, t] = VIEWS[name] || VIEWS.hero;
   camera.position.set(...p); controls.target.set(...t); controls.update();
 }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
-document.getElementById('night').onclick = () => setNight(!night);
+document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => setTime(b.dataset.time));
+document.getElementById('lights').onclick = () => { lightsOn = !lightsOn; applyLights(); };
+{
+  const box = document.getElementById('fx');
+  Object.entries(FX).forEach(([id, e]) => {
+    const b = document.createElement('button'); b.dataset.fx = id;
+    b.innerHTML = `<i style="--g:${e.sw}"></i><span></span>`; b.querySelector('span').textContent = e.name;
+    b.onclick = () => setFx(id); box.appendChild(b);
+  });
+}
+function setFx(id) { fx = FX[id] ? id : 'festive'; document.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', b.dataset.fx === fx)); }
+function setNet(id) { netMode = id; document.querySelectorAll('[data-net]').forEach(b => b.classList.toggle('on', b.dataset.net === id)); }
+document.querySelectorAll('[data-net]').forEach(b => b.onclick = () => setNet(b.dataset.net));
+document.getElementById('bri').oninput = e => bri = +e.target.value;
+document.getElementById('spd').oninput = e => spd = +e.target.value;
+const clean = on => document.body.classList.toggle('clean', on);
+document.getElementById('hide').onclick = () => clean(true);
+document.getElementById('show').onclick = () => clean(false);
+addEventListener('keydown', e => { if (e.key === 'h' || e.key === 'H') clean(!document.body.classList.contains('clean')); });
 
 const q = new URLSearchParams(location.search);
-setView(q.get('view') || 'front');
-setNight(q.get('night') === '1');
+setView(q.get('view') || 'hero');
+setFx(q.get('fx') || 'festive');
+setNet(q.get('net') || 'warm');
+setTime(q.get('time') || (q.get('night') === '1' ? 'night' : 'dusk'));
+setHighlights(q.get('hl') === '1');
+if (q.get('clean') === '1') clean(true);
 
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+const clock = new THREE.Clock();
+let T = 0;
+renderer.setAnimationLoop(() => {
+  T += clock.getDelta() * spd;
+  updateLights(T);
+  controls.update();
+  composer.render();
+});
 </script>
 </body>
 </html>
