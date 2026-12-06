@@ -45,6 +45,10 @@
   .item .spec { margin-left: auto; flex: none; padding: 3px 8px; font-size: 11px; }
   a.shop { display: block; margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: #1f5c47; color: #fff; text-decoration: none; font-size: 12.5px; font-weight: 600; text-align: center; }
   a.shop:hover { background: #26705a; }
+  .shops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .shops a.shop { margin: 0; }
+  a.shop.amz { background: #f7b733; color: #1c1600; }
+  a.shop.amz:hover { background: #ffc54d; }
   #modal { position: fixed; inset: 0; display: none; place-items: center; background: rgba(6,10,12,.55); z-index: 20; padding: 16px; }
   #modal.open { display: grid; }
   #card { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #f7f5f0; color: #1c2321; border-radius: 12px;
@@ -76,7 +80,10 @@
 <div id="panel">
   <h1>House lighting design</h1>
   <p>Front-accurate model from the blueprints and photos, with the planned permanent roof lights (WLED effects) and seasonal decor.</p>
-  <a class="shop" href="inventory.html">Shopping list: everything to buy &rarr;</a>
+  <div class="shops">
+    <a class="shop" href="inventory.html">Shopping list &rarr;</a>
+    <a class="shop amz" href="amazon.html">Amazon buy list &rarr;</a>
+  </div>
   <div class="sec">Time of day</div>
   <div class="row" id="time">
     <button data-time="day">Day</button>

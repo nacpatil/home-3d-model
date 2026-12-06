@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amazon buy list</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE: a practical buy list, one tap per product, calm and exact.
+   IDEA: a numbered order sheet: each line is the thing to buy and the button that buys it.
+   PICTURE: the list itself, with a big "View on Amazon" button on every card.
+   COLOUR and TYPE: the same evergreen band and bow red as the shopping list; Figtree.
+   LAYOUT: band with title and links, then one card per item grouped by category, two columns on wide screens. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f6f5,#0f1513);--card:light-dark(#ffffff,#161f1c);--ink:light-dark(#18211e,#e6ece9);--mute:light-dark(#5a6662,#97a5a0);
+  --line:light-dark(#e1e6e3,#26302c);--band:light-dark(#173f33,#10291f);--green:light-dark(#1f6b52,#6fd0a8);--red:light-dark(#c8283c,#ff6b7d);
+  --amz:#f7b733;--amzInk:#1c1600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--green)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+header.band{background:var(--band);color:#eef5f1;padding-bottom:clamp(24px,3vw,40px)}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;margin-bottom:18px}
+nav a{color:#bfe9d6}
+nav b{color:#fff;font-weight:600}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.lede{margin:0;max-width:66ch;color:#cfe3da}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;overflow-x:auto}
+.jump a{flex:none;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2)}
+.jump a:hover{background:rgba(255,255,255,.2)}
+h2{font-size:24px;line-height:1.15;margin:0 0 4px}
+.sec{margin-top:36px;scroll-margin-top:16px}
+.sec:first-child{margin-top:0}
+.sec>p{margin:0 0 14px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;scroll-margin-top:16px}
+.card:target{outline:3px solid var(--amz)}
+.top{display:flex;gap:12px;align-items:baseline}
+.num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--band);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;transform:translateY(-2px)}
+.card h3{margin:0;font-size:17px;line-height:1.3;flex:1}
+.meta{font-size:14px;color:var(--mute);margin-left:40px}
+.meta b{color:var(--ink);font-weight:600;white-space:nowrap}
+.cond{color:var(--red);font-weight:600}
+.pick{margin:6px 0 0 40px;padding:10px 12px;border-radius:8px;background:light-dark(#f6f8f7,#111a17);border:1px solid var(--line)}
+.pick small{display:block;font-size:12px;font-weight:700;color:var(--green);margin-bottom:2px}
+.pick .t{font-weight:600;font-size:15px;line-height:1.35}
+.pick .w{font-size:14px;color:var(--mute);margin-top:3px}
+.btns{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 0 40px}
+.buy{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:8px;background:var(--amz);color:var(--amzInk);font-weight:700;text-decoration:none;font-size:15px}
+.buy:hover{filter:brightness(1.05)}
+.btns .s{font-size:14px;font-weight:600}
+.alts{margin:6px 0 0 40px;font-size:14px}
+.alts summary{cursor:pointer;color:var(--green);font-weight:600}
+.alts ul{margin:6px 0 0;padding-left:18px}
+.alts li{margin:4px 0}
+a:focus-visible,summary:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+.note{margin-top:36px;color:var(--mute);font-size:14px;max-width:80ch}
+.note li{margin:6px 0}
+footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.meta,.pick,.btns,.alts{margin-left:0}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <nav><a href="./">&larr; 3D model</a><a href="inventory.html">Shopping list</a><b>Amazon buy list</b></nav>
+    <h1 id="title">Amazon buy list: 16 items</h1>
+    <p class="lede" id="lede">One recommended Amazon listing for every item in the lighting plan, with alternatives. Quantities and estimated costs are from the project report.</p>
+    <div class="jump" id="jump"></div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <div id="list"></div>
+    <ul class="note">
+      <li>Listings were chosen in December 2026 to match the plan's specs. Amazon pages change: before buying, check the model number, colour, pack size and price on the listing.</li>
+      <li>Estimated costs are the report's planning figures; Amazon prices may differ.</li>
+      <li>The roof kit and its Gen 2 extensions must be compatible ASAHOM parts. Buy the extensions only after the installer confirms the lengths.</li>
+      <li>Use outdoor-rated electrical accessories and keep every connection off the ground.</li>
+    </ul>
+  </div>
+</main>
+<footer class="band"><div class="wrap">Decatur, GA &middot; Christmas 2026 lighting plan &middot; links open Amazon in a new tab</div></footer>
+
+<script type="module">
+import { CATEGORIES, ITEMS, money, total } from './inventory.js';
+{
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ext = 'target="_blank" rel="noopener"';
+  document.getElementById('title').textContent = `Amazon buy list: ${ITEMS.length} items`;
+  document.getElementById('lede').textContent =
+    `One recommended Amazon listing for every item in the lighting plan, with alternatives. ${money(total())} in materials at the report's estimates.`;
+  document.getElementById('jump').innerHTML = CATEGORIES.map(c => `<a href="#cat-${esc(c.id)}">${esc(c.name)}</a>`).join('');
+
+  let n = 0;
+  document.getElementById('list').innerHTML = CATEGORIES.map(c => {
+    const items = ITEMS.filter(i => i.cat === c.id);
+    return `<section class="sec" id="cat-${esc(c.id)}">
+      <h2>${esc(c.name)}</h2><p>${esc(c.note)}</p>
+      <div class="grid">${items.map(i => {
+        n++;
+        const b = i.buy;
+        return `<article class="card" id="${esc(i.id)}">
+          <div class="top"><span class="num">${n}</span><h3>${esc(i.name)}</h3></div>
+          <div class="meta">Buy <b>${esc(i.qtyText || i.qty)} ${esc(i.unit)}</b> &middot; est. <b>${money(i.price)}</b>${i.conditional ? ' &middot; <span class="cond">only if the installer confirms</span>' : ''}</div>
+          ${b ? `<div class="pick"><small>Recommended listing</small><div class="t">${esc(b.pick.title)}</div><div class="w">${esc(b.pick.why)}</div></div>` : ''}
+          <div class="btns">
+            ${b ? `<a class="buy" href="${esc(b.pick.url)}" ${ext}>View on Amazon &#8599;</a>` : ''}
+            <a class="s" href="${esc(i.searchLink || i.link)}" ${ext}>Search Amazon instead</a>
+            <a class="s" href="inventory.html#${esc(i.id)}">Specs</a>
+          </div>
+          ${b && b.alts.length ? `<details class="alts"><summary>${b.alts.length} alternative${b.alts.length > 1 ? 's' : ''}</summary><ul>${
+            b.alts.map(a => `<li><a href="${esc(a.url)}" ${ext}>${esc(a.title)} &#8599;</a></li>`).join('')}</ul></details>` : ''}
+        </article>`;
+      }).join('')}</div></section>`;
+  }).join('');
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
+}
+</script>
+</body>
+</html>

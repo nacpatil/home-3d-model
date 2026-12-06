@@ -163,3 +163,100 @@ export const componentInfo = name => Object.entries(COMPONENTS).find(([k]) => na
 
 export const money = n => '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const total = (list = ITEMS) => list.reduce((s, i) => s + i.price, 0);
+
+// Amazon listings found for each item (Dec 2026). "pick" is the recommended listing; "alts" are good alternatives.
+// Listings change: check model number, colour, pack size and price on the page before buying.
+export const BUY = {
+  'roof-kit': {
+    pick: { title: 'ASAHOM Permanent Outdoor Lights Pro S108B, 100 ft, 72 RGBCW LEDs, WLED integrated, Black', url: 'https://www.amazon.com/ASAHOM-S108B-Integration-Combination-Waterproof/dp/B0FKSTS3JK',
+            why: 'The selected kit: black, 100 ft, 72 LEDs at 70 lm each (5,040 lm), WLED integrated, IP67.' },
+    alts: [{ title: 'ASAHOM S1080 Pro Gen2 100 ft track-mount kit, Black (optional, for a cleaner install)', url: 'https://us.amazon.com/ASAHOM-Track-Mount-Flame-Retardant-UV-Resistant-Permanent/dp/B0HHX8ZPKY' }],
+  },
+  'mount-hw': {
+    pick: { title: 'Outdoor light clips with screws, black, 100 pack', url: 'https://us.amazon.com/Outdoor-Anti-Rust-Press-Lock-Backyard-Management/dp/B0H79C1DJR',
+            why: 'Black screw-down clips for tidying the unlit cable runs. Your installer may prefer to source hardware locally.' },
+    alts: [{ title: 'Self-adhesive cable clips with screws, 40 pack (R-shaped, wires up to 7 mm)', url: 'https://us.amazon.com/Adhesive-R-shaped-securely-surface-indoors/dp/B0HHQZQYHT' }],
+  },
+  'ext-cables': {
+    pick: { title: 'ASAHOM S1080 Pro Gen2 / S2080 / S1090 extension cords, 12 ft + 2 × 6 ft, Black', url: 'https://www.amazon.com/ASAHOM-Extension-Permanent-Outdoor-Distance/dp/B0HHNHQGSC',
+            why: 'Exactly the 12 ft + two 6 ft set the report allows for, in black, with signal amplifiers. Buy only if the installer confirms.' },
+    alts: [{ title: 'HIQCVOU 10 ft extension for ASAHOM S108B / S107B, Black (third party)', url: 'https://www.amazon.com/HIQCVOU-Extension-Permanent-Waterproof-Compatible/dp/B0G2SKYSXK' }],
+  },
+  'nets': {
+    pick: { title: 'Philips 150 LED warm white faceted mini net lights, green wire, 6 × 4 ft', url: 'https://www.amazon.com/PHILIPS-Warm-White-Faceted-Lights/dp/B086VSRXZG',
+            why: 'Matches the spec: 150 warm-white (2700 K) LEDs on green wire, UL listed for outdoor use, end-to-end connectable. Buy 10.' },
+    alts: [{ title: 'Northlight LED wide-angle net lights, 4 × 6 ft, warm white, green wire', url: 'https://www.amazon.com/Warm-White-Angle-Christmas-Lights/dp/B073V6JDL3' },
+           { title: 'LAMPHOME 150 LED net lights, 6 × 4 ft, warm white, connectable', url: 'https://www.amazon.com/LAMPHOME-Christmas-Outdoor-Decorations-Connectable/dp/B09XK83GDT' }],
+  },
+  'garland': {
+    pick: { title: '2-pack 9 ft prelit Christmas garland, battery operated with timer', url: 'https://www.amazon.com/Christmas-Garland-Outdoor-Operated-Fireplace/dp/B0HMK5CZ9T',
+            why: 'Two 9 ft garlands in one pack (18 ft) for the door surround; battery and timer, so no cord at the door.' },
+    alts: [{ title: '9 ft prelit spruce garland, 50 warm LEDs, default timer mode', url: 'https://www.amazon.com/Christmas-Garland-Battery-Operated-Fireplace/dp/B0H883RKNJ' },
+           { title: 'ANOTHERME 9 ft prelit garland, battery operated with timer', url: 'https://www.amazon.com/ANOTHERME-Christmas-Garland-Decoration-Artificial/dp/B07J4DBH6P' }],
+  },
+  'wreath': {
+    pick: { title: 'Flexible Flyer 24 in battery prelit evergreen wreath with red bow and timer', url: 'https://www.amazon.com/Flexible-Flyer-Pre-lit-Christmas-Evergreen/dp/B09K62TDYH',
+            why: '24 in, outdoor-rated, 6 h on / 18 h off timer, comes with a red ribbon bow and 3 AA batteries.' },
+    alts: [{ title: '24 in prelit wreath, 50 LED lights with timer, battery operated', url: 'https://www.amazon.com/Artificial-Pre-Lit-Christmas-Operated-Decoration/dp/B0DHQVMX2W' }],
+  },
+  'candles': {
+    pick: { title: '6-pack battery window candles with timer, nickel base, warm white', url: 'https://www.amazon.com/Battery-Operated-Candles-Waterproof-Christmas/dp/B0H6FVDZG9',
+            why: 'Six candles, 6 h on / 18 h off timer, suction cups for the sill.' },
+    alts: [{ title: 'ElectricWise 6-pack window candles, remote timer 2/4/6/8 h, batteries included', url: 'https://us.amazon.com/Operated-Dimmable-Flickering-Included-Batteries/dp/B0HGLNSGXN' }],
+  },
+  'bows': {
+    pick: { title: '8 in outdoor red velvet Christmas bow, UV protected', url: 'https://www.amazon.com/clp/B0FGWY76LH',
+            why: 'Made for outdoor use and UV-coated so the red holds its colour. Buy 4–6.' },
+    alts: [{ title: '8 in red velvet bow with gold trim, weather resistant', url: 'https://www.amazon.com/Christmas-Weather-Resistant-Holiday-Perfect-Garlands/dp/B0FL2HHXFP' },
+           { title: 'Holiday Trims red velvet bow, 14 in, indoor/outdoor', url: 'https://www.amazon.com/Holiday-Trims-Velvet-Indoor-Outdoor/dp/B00US85WKM' }],
+  },
+  'hooks': {
+    pick: { title: '15 in steel over-the-door wreath hanger, 20 lb', url: 'https://www.amazon.com/Christmas-Decorations-Outdoor-Halloween-Material/dp/B0DG5KZC9C',
+            why: 'Holds the wreath without nails; check it suits the door thickness.' },
+    alts: [{ title: 'Command outdoor garland hooks (search)', url: amazon('Command outdoor garland hooks door frame') }],
+  },
+  'batteries': {
+    pick: { title: 'Amazon Basics 48-pack AA alkaline batteries', url: 'https://www.amazon.com/AmazonBasics-Performance-Alkaline-Batteries-Count/dp/B00MNV8E0C',
+            why: 'The garland, wreath and candles take AA; 48 covers the season with spares.' },
+    alts: [],
+  },
+  'lanterns': {
+    pick: { title: 'Alpine Corporation 19 in solar lanterns, stake or hang, Black, set of 6', url: 'https://www.amazon.com/clp/B0916FTY8N',
+            why: 'Traditional black lantern look from the concept rendering, six in one set.' },
+    alts: [{ title: 'Beautyard 6-pack flickering solar candle lanterns with stakes, Black', url: 'https://www.amazon.com/Beautyard-Flickering-Decorative-Lighting-Accessories/dp/B08R3KPCQC' },
+           { title: 'Westinghouse 6-pack black solar path lights, 3000 K warm white', url: 'https://www.amazon.com/Outdoor-Lights-Lumens-Weather-Resistant/dp/B0H368VLLG' }],
+  },
+  'cords': {
+    pick: { title: 'Cablectric 25 ft outdoor extension cord, 16/3 SJTW, green, grounded', url: 'https://www.amazon.com/Cablectric-Foot-Outdoor-Extension-Cord/dp/B08PVZVBJS',
+            why: 'Outdoor SJTW jacket in green to hide in the beds. Buy 2.' },
+    alts: [{ title: 'PlugSaf 25 ft green outdoor cord with multiple outlets, 2 pack (could replace cords + splitters)', url: 'https://www.amazon.com/Green-Outdoor-Extension-Multiple-Outlets/dp/B0GRV48ZVV' }],
+  },
+  'splitters': {
+    pick: { title: 'QITIM outdoor 3-outlet splitter with safety covers, green, ETL listed, 2 pack', url: 'https://www.amazon.com/QITIM-Splitter-Weatherproof-3-Outlet-Extender/dp/B095HF9BSJ',
+            why: 'Two splitters in one pack, covered outlets, green to match the cords.' },
+    alts: [{ title: 'Cable Matters 2-pack 3-outlet weather-resistant splitter, UL listed', url: 'https://www.amazon.com/Cable-Matters-3-Outlet-Weather-Resistant/dp/B01M1F42US' }],
+  },
+  'timer': {
+    pick: { title: 'Black+Decker outdoor timer, 3 grounded outlets, photocell + 2/4/6/8 h countdown', url: 'https://www.amazon.com/Black-Decker-Outdoor-Grounded-Outlets/dp/B094PKCPH7',
+            why: 'Dusk-to-dawn or a set number of hours after dark; three outlets.' },
+    alts: [{ title: 'GE outdoor light timer, 3 grounded outlets, photocell with countdown', url: 'https://www.amazon.com/clp/B0BMB778V2' },
+           { title: 'BESTTEN outdoor timer with photocell and remote, 2 outlets', url: 'https://www.amazon.com/clp/B0936VXPY1' }],
+  },
+  'protectors': {
+    pick: { title: 'Flemoon outdoor extension cord safety cover with waterproof seal, 3 pack', url: 'https://www.amazon.com/Waterproof-Weatherproof-Electrical-Connection-Decoration/dp/B08CMQHYLL',
+            why: 'Three clamshell covers, one per connection, as the plan calls for.' },
+    alts: [{ title: 'CordSafe outdoor plug connection protector', url: 'https://www.amazon.com/CordSafe-Extension-Safety-Water-Resistant-Management/dp/B078HFXCRK' }],
+  },
+  'zipties': {
+    pick: { title: 'LOCKLOCK black zip ties, UV resistant, assorted 4–12 in, 200 pack', url: 'https://www.amazon.com/Assorted-12-inch-Resistant-LOCKLOCK/dp/B0CSXGZXM8',
+            why: 'UV-stabilised nylon 66, black, a mix of lengths.' },
+    alts: [],
+  },
+};
+ITEMS.forEach(i => {
+  const b = BUY[i.id];
+  if (!b) return;
+  i.buy = b;
+  i.link = b.pick.url; i.linkText = 'View on Amazon';
+  i.searchLink = amazon(i.name);
+});

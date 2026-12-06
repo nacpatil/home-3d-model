@@ -12,7 +12,8 @@ It renders the lighting plan from the project report photorealistically (bloom, 
 
 - `index.html` — the 3D model: https://nacpatil.github.io/home-3d-model/
 - `inventory.html` — the shopping list with specs, quantities, estimated costs, buy links and tick-off progress: https://nacpatil.github.io/home-3d-model/inventory.html
-- `inventory.js` — the shared inventory data both pages read (edit quantities and prices here)
+- `amazon.html` — the Amazon buy list: one recommended listing per item plus alternatives: https://nacpatil.github.io/home-3d-model/amazon.html
+- `inventory.js` — the shared inventory data and Amazon picks all pages read (edit quantities, prices and links here)
 
 ## Run locally
 
