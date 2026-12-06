@@ -29,7 +29,8 @@ Then open http://127.0.0.1:8000/. It loads three.js from unpkg, so it needs an i
 - **Time of day:** Day, Blue hour, Night. **Lights on** toggles every light.
 - **Roof light effect:** Festive, Warm white, Classic C9, Candy cane, Rainbow wave, Red-green chase, Twinkle, Icicle, Royal, Red-white-blue, with brightness and speed sliders.
 - **Shrub net lights:** warm white, match the roof effect, multicolour or off.
+- **Measure (M):** click two points to measure (snaps to corners, hold Alt to place freely); **Dimensions** shows the blueprint widths and heights.
 - **Components legend:** hover to isolate, untick to hide, **Specs** opens what the component is and the ideal item to buy. **Plan highlights** shows the colour-coded layout.
-- URL options: `?view=hero|front|left|right|top|outlet|out1`, `&time=day|dusk|night`, `&fx=festive|warm|classic|candy|rainbow|chase|twinkle|icicle|royal|patriot`, `&net=warm|match|multi|off`, `&hl=1`, `&clean=1`, `&specs=<component>` (for example `specs=B`).
+- URL options: `?view=hero|front|left|right|top|outlet|out1`, `&time=day|dusk|night`, `&fx=festive|warm|classic|candy|rainbow|chase|twinkle|icicle|royal|patriot`, `&net=warm|match|multi|off`, `&hl=1`, `&clean=1`, `&specs=<component>` (for example `specs=B`), `&hover=<component>`, `&dims=1`, `&m=ax,ay,az,bx,by,bz` (measurements in feet, several separated by `;`).
 
 Units are feet. The model is approximate and not a measured installation drawing. Prices are planning estimates from the report.

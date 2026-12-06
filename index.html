@@ -45,6 +45,14 @@
   .item .spec { margin-left: auto; flex: none; padding: 3px 8px; font-size: 11px; }
   a.shop { display: block; margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: #1f5c47; color: #fff; text-decoration: none; font-size: 12.5px; font-weight: 600; text-align: center; }
   a.shop:hover { background: #26705a; }
+  .mhint { font-size: 11.5px !important; color: #ffe27a !important; margin: 8px 0 0 !important; }
+  .mlist { margin: 8px 0 0; padding-left: 20px; font-size: 12px; color: #d7dfdc; }
+  .mlist:empty { display: none; }
+  .mlist li { margin: 3px 0; }
+  .mlist b { color: #ffe14d; font-weight: 650; }
+  .mlist small { color: #9fb0ab; }
+  .mlist button { padding: 0 6px; margin-left: 6px; font-size: 11px; line-height: 18px; }
+  body.measuring canvas { cursor: crosshair; }
   .shops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
   .shops a.shop { margin: 0; }
   a.shop.amz { background: #f7b733; color: #1c1600; }
@@ -116,6 +124,14 @@
     <button data-view="outlet">Outlet</button>
     <button data-view="out1">Output 1 links</button>
   </div>
+  <div class="sec">Measure</div>
+  <div class="row">
+    <button id="meas">Measure (M)</button>
+    <button id="dims">Dimensions</button>
+    <button id="mclear">Clear</button>
+  </div>
+  <p class="mhint" id="mhint" hidden>Click two points on the house. It snaps to corners; hold Alt to place freely. Esc cancels the current line.</p>
+  <ol class="mlist" id="mlist"></ol>
   <details id="legendBox" open>
     <summary>Components: tap Specs for what to buy</summary>
     <div id="legend"></div>
@@ -957,7 +973,8 @@ function updateLights(t) {
 /* ---------- legend: one colour-coded row per component ---------- */
 let hlOn = true, focus = null;
 function refresh() {
-  COMPONENTS.forEach(c => { c.g.visible = c.on; c.hl.visible = hlOn && (!focus || focus === c); });
+  // Hovering a legend row always shows that component's highlight, even with plan highlights off.
+  COMPONENTS.forEach(c => { c.g.visible = c.on || focus === c; c.hl.visible = focus ? focus === c : hlOn; });
   document.getElementById('hl').classList.toggle('on', hlOn);
 }
 function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementById('legendBox').open = true; }
@@ -981,6 +998,8 @@ function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementBy
     row.querySelector('.spec').onclick = e => { e.preventDefault(); e.stopPropagation(); openSpecs(c, hex); };
     row.onmouseenter = () => { focus = c; refresh(); };
     row.onmouseleave = () => { focus = null; refresh(); };
+    row.addEventListener('focusin', () => { focus = c; refresh(); });
+    row.addEventListener('focusout', () => { focus = null; refresh(); });
     list.appendChild(row);
   });
   document.getElementById('hl').onclick = () => setHighlights(!hlOn);
@@ -1016,6 +1035,124 @@ function openSpecs(c, hex) {
 function closeSpecs() { modal.classList.remove('open'); }
 modal.onclick = e => { if (e.target === modal) closeSpecs(); };
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSpecs(); });
+
+/* ---------- measuring tool + blueprint dimensions ---------- */
+const fmtFt = d => { const inch = Math.round(Math.abs(d) * 12); return `${Math.floor(inch / 12)}′ ${inch % 12}″`; };
+function textSprite(text, pos, h, fg, parent) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'), fs = 44;
+  g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + 30; cv.width = w; cv.height = fs + 22;
+  g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
+  g.fillStyle = 'rgba(12,16,18,.88)'; g.beginPath(); g.roundRect(2, 2, w - 4, cv.height - 4, 12); g.fill();
+  g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, 15, cv.height / 2 + 2);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
+  s.scale.set(h * w / cv.height, h, 1); s.position.copy(pos); s.renderOrder = 12; parent.add(s); return s;
+}
+const overlay = col => new THREE.MeshBasicMaterial({ color: col, depthTest: false, toneMapped: false, transparent: true });
+const mMat = overlay(0xffe14d), dMat = overlay(0xffffff);
+function dimLine(a, b, mat, parent, label, h = .9, fg = '#ffe14d', tick = true) {
+  const A = V(a), B = V(b);
+  const line = seg(a, b, .045, mat, parent); line.renderOrder = 11;
+  [A, B].forEach(p => { const s = new THREE.Mesh(new THREE.SphereGeometry(tick ? .14 : .1, 12, 8), mat); s.position.copy(p); s.renderOrder = 11; parent.add(s); });
+  if (label) textSprite(label, A.clone().lerp(B, .5).add(new THREE.Vector3(0, h * .75, 0)), h, fg, parent);
+}
+
+// Blueprint dimensions (feet): widths along the front, eave and peak heights.
+const DIMS = new THREE.Group(); DIMS.visible = false; scene.add(DIMS);
+{
+  const dim = (a, b, t) => dimLine(a, b, dMat, DIMS, t, 1.2, '#ffffff');
+  dim([0, .4, 3], [39, .4, 3], '39′ 0″ house width (excl. brick)');
+  dim([18, 15.2, 2], [39, 15.2, 2], '21′ 0″ gable wing');
+  dim([0, 19.2, -6.5], [12.67, 19.2, -6.5], '12′ 8″ dining wing');
+  dim([BX - 2.665, .9, BAY_Z + 2.6], [BX + 2.665, .9, BAY_Z + 2.6], '5′ 4″ bay');
+  dim([42, 0, 0], [42, G_EAVE, 0], `${fmtFt(G_EAVE)} gable eave`);
+  dim([44.5, 0, 0], [44.5, G_PEAK, 0], `${fmtFt(G_PEAK)} gable peak`);
+  dim([-3, 0, -8.6], [-3, EAVE, -8.6], `${fmtFt(EAVE)} upper eave`);
+  dim([-5.5, 1, -8.6], [-5.5, 10, -8.6], '9′ 0″ 1st floor');
+  dim([-5.5, 11, -8.6], [-5.5, 19, -8.6], '8′ 0″ 2nd floor');
+}
+
+// Click-to-measure.
+const MEAS = new THREE.Group(); scene.add(MEAS);
+const PREVIEW = new THREE.Group(); scene.add(PREVIEW);
+const measures = [];
+let measuring = false, firstPt = null;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const cursorDot = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 8), mMat); cursorDot.renderOrder = 11; cursorDot.visible = false; scene.add(cursorDot);
+function pickTargets() {
+  const out = [];
+  scene.traverseVisible(o => {
+    if (!(o.isMesh || o.isInstancedMesh) || o === sky || o === cursorDot) return;
+    for (let p = o; p; p = p.parent) if (p === MEAS || p === PREVIEW || p === DIMS || COMPONENTS.some(c => c.hl === p)) return;
+    out.push(o);
+  });
+  return out;
+}
+function pickPoint(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pickTargets(), false)[0];
+  if (!hit) return null;
+  const p = hit.point.clone();
+  // Snap to the nearest corner (vertex) of simple geometry when close, unless Alt is held.
+  const pos = hit.object.geometry?.attributes?.position;
+  if (!e.altKey && pos && pos.count < 4000 && !hit.object.isInstancedMesh) {
+    const v = new THREE.Vector3(), lim = hit.distance * .02; let best = lim;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld);
+      const d = v.distanceTo(hit.point); if (d < best) { best = d; p.copy(v); }
+    }
+  }
+  return p;
+}
+function drawMeasure(a, b, parent) {
+  const d = a.distanceTo(b);
+  dimLine(a.toArray(), b.toArray(), mMat, parent, fmtFt(d), 1.2);
+  return d;
+}
+function listMeasures() {
+  const ol = document.getElementById('mlist'); ol.replaceChildren();
+  measures.forEach((m, i) => {
+    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('small'), x = document.createElement('button');
+    b.textContent = `${fmtFt(m.d)} (${m.d.toFixed(2)} ft)`;
+    s.textContent = ` · horiz ${fmtFt(Math.hypot(m.b.x - m.a.x, m.b.z - m.a.z))} · vert ${fmtFt(m.b.y - m.a.y)}`;
+    x.textContent = '×'; x.title = 'Remove'; x.onclick = () => { MEAS.remove(m.g); measures.splice(i, 1); listMeasures(); };
+    li.append(b, s, x); ol.append(li);
+  });
+}
+function setMeasuring(on) {
+  measuring = on; firstPt = null; PREVIEW.clear(); cursorDot.visible = false;
+  document.body.classList.toggle('measuring', on);
+  document.getElementById('meas').classList.toggle('on', on);
+  document.getElementById('mhint').hidden = !on;
+}
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;   // a drag orbits instead
+  const p = pickPoint(e); if (!p) return;
+  if (!firstPt) { firstPt = p; return; }
+  const g = new THREE.Group(); MEAS.add(g);
+  measures.push({ a: firstPt, b: p, d: drawMeasure(firstPt, p, g), g });
+  firstPt = null; PREVIEW.clear(); listMeasures();
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!measuring) return;
+  const p = pickPoint(e);
+  cursorDot.visible = !!p; if (p) cursorDot.position.copy(p);
+  PREVIEW.clear();
+  if (firstPt && p) drawMeasure(firstPt, p, PREVIEW);
+});
+document.getElementById('meas').onclick = () => setMeasuring(!measuring);
+document.getElementById('dims').onclick = () => { DIMS.visible = !DIMS.visible; document.getElementById('dims').classList.toggle('on', DIMS.visible); };
+document.getElementById('mclear').onclick = () => { MEAS.clear(); measures.length = 0; firstPt = null; PREVIEW.clear(); listMeasures(); };
+addEventListener('keydown', e => {
+  if (e.target.closest?.('input, textarea')) return;
+  if (e.key === 'm' || e.key === 'M') setMeasuring(!measuring);
+  if (e.key === 'Escape' && measuring) { firstPt = null; PREVIEW.clear(); }
+});
 
 const VIEWS = {
   hero:  [[2, 5.2, 60],   [19, 11.5, -6]],
@@ -1058,6 +1195,19 @@ setNet(q.get('net') || 'warm');
 setTime(q.get('time') || (q.get('night') === '1' ? 'night' : 'dusk'));
 setHighlights(q.get('hl') === '1');
 if (q.get('clean') === '1') clean(true);
+if (q.get('dims') === '1') document.getElementById('dims').click();
+if (q.get('m')) {                                       // e.g. ?m=0,0,-8.6,0,18,-8.6 (ax,ay,az,bx,by,bz; several separated by ;)
+  q.get('m').split(';').forEach(s => {
+    const n = s.split(',').map(Number); if (n.length !== 6 || n.some(isNaN)) return;
+    const a = new THREE.Vector3(n[0], n[1], n[2]), b = new THREE.Vector3(n[3], n[4], n[5]), g = new THREE.Group(); MEAS.add(g);
+    measures.push({ a, b, d: drawMeasure(a, b, g), g });
+  });
+  listMeasures();
+}
+if (q.get('hover')) {                                   // e.g. ?hover=A2 shows one component as if hovered
+  focus = COMPONENTS.find(c => c.name.replace(/\s+/g, ' ').toLowerCase().startsWith(q.get('hover').toLowerCase())) || null;
+  refresh();
+}
 if (q.get('specs')) {                                   // e.g. ?specs=B opens that component's popup
   const c = COMPONENTS.find(c => c.name.replace(/\s+/g, ' ').toLowerCase().startsWith(q.get('specs').toLowerCase()));
   if (c) openSpecs(c, '#' + new THREE.Color(c.color).getHexString());
@@ -1072,6 +1222,7 @@ let T = 0;
 renderer.setAnimationLoop(() => {
   T += clock.getDelta() * spd;
   updateLights(T);
+  if (focus) focus.mat.color.setHex(focus.color).multiplyScalar(1.2 + .8 * Math.sin(performance.now() / 160));   // pulse the hovered item
   controls.update();
   composer.render();
 });
