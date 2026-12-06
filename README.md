@@ -10,13 +10,15 @@ The model shows the lighting plan from the project report, colour-coded:
 
 ## View it
 
-Open `house-3d.html` through a local web server:
+Online: https://nacpatil.github.io/home-3d-model/
+
+Or open `index.html` through a local web server:
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open http://127.0.0.1:8000/house-3d.html. It loads three.js from unpkg, so it needs an internet connection.
+Then open http://127.0.0.1:8000/index.html. It loads three.js from unpkg, so it needs an internet connection.
 
 - Drag to orbit, right-drag to pan, scroll to zoom.
 - The view buttons are Front, Left corner, Right corner, Top, Outlet and Output 1 links.
