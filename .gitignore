@@ -1,0 +1,5 @@
+# Source photos, blueprint scans and the report stay local (personal / family images, address).
+*.jpeg
+*.jpg
+*.png
+*.pdf
