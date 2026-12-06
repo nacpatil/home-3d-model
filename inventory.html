@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighting shopping list</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE: practical household shopping list, calm and precise, festive only in its colours.
+   IDEA: a hardware-store order sheet for one house: grouped lines, tick boxes, running total.
+   PICTURE: one budget bar split by category, plus a live "bought" meter.
+   COLOUR and TYPE: evergreen band (#173f33) carried from the report, white sheet, bow red #c8283c as the single accent; Figtree.
+   LAYOUT: band with title and key figures, budget bar, then one table per category, optional items and notes last. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#18211e,#e6ece9);--mute:light-dark(#5a6662,#97a5a0);
+  --line:light-dark(#e3e7e5,#26302c);--soft:light-dark(#f3f6f4,#161f1c);--band:light-dark(#173f33,#10291f);
+  --green:light-dark(#1f6b52,#6fd0a8);--red:light-dark(#c8283c,#ff6b7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--green)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+header.band{background:var(--band);color:#eef5f1}
+header a{color:#bfe9d6}
+.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px;margin-bottom:18px}
+.top .sp{flex:1}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.lede{margin:0;max-width:62ch;color:#cfe3da}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:26px}
+.fig{background:rgba(255,255,255,.07);border-radius:10px;padding:14px 16px}
+.fig b{display:block;font-size:clamp(22px,2.6vw,30px);font-weight:700;white-space:nowrap;color:#fff}
+.fig span{font-size:13px;color:#b9d3c8}
+button{font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
+button:hover{background:rgba(255,255,255,.18)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+.budget{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 10px}
+.budget i{display:block;height:100%}
+.keys{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--mute)}
+.keys span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:7px;vertical-align:-1px}
+.keys b{color:var(--ink);font-weight:600}
+h2{font-size:24px;line-height:1.15;margin:0 0 4px}
+.sec{margin-top:40px}
+.sec>p{margin:0 0 14px;color:var(--mute)}
+.meter{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px;padding:14px 16px;background:var(--soft);border-radius:10px}
+.meter .bar{flex:1 1 220px;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.meter .bar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+.meter b{white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;font-weight:600;color:var(--mute);padding:8px 10px;border-bottom:2px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+td.ck{width:44px}
+td.ck input{width:22px;height:22px;accent-color:var(--green);cursor:pointer;margin:0}
+tr.done td:not(.ck){opacity:.5}
+tr.done .name{text-decoration:line-through}
+tr:target td{background:light-dark(#fff6d8,#2a2611)}
+.name{font-weight:600}
+.cond{font-size:12px;font-weight:600;color:var(--red);margin-left:6px;white-space:nowrap}
+.look{font-size:14px;color:var(--mute);margin-top:3px}
+details{margin-top:4px;font-size:14px}
+summary{cursor:pointer;color:var(--green);font-weight:600}
+details ul{margin:6px 0 0;padding-left:18px;color:var(--mute)}
+td.go a{white-space:nowrap;font-weight:600;font-size:14px}
+.sub td{font-weight:700;border-bottom:0}
+.sub td.n::before{content:none}
+.opt li{margin:4px 0}
+.notes{color:var(--mute);font-size:14px;max-width:80ch}
+.notes li{margin:6px 0}
+footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media(max-width:820px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;grid-template-columns:44px minmax(0,1fr);padding-block:10px;border-bottom:1px solid var(--line)}
+  .stack td{border:0;padding:3px 0}.stack td.ck{grid-row:span 4}.stack td.n{text-align:left}
+  .stack td.n::before{content:attr(data-l) ": ";color:var(--mute)}.sub td.ck{display:none}}
+@media(prefers-reduced-motion:reduce){.meter .bar i{transition:none}}
+@media print{header.band{background:none;color:#000}.fig b,.fig span,.lede,header a{color:#000}button,.go{display:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <a href="./">&larr; 3D model of the lighting plan</a>
+      <span class="sp"></span>
+      <button id="copy" type="button">Copy list</button>
+      <button id="reset" type="button">Clear ticks</button>
+    </div>
+    <h1 id="title">Shopping list: $620.79 in materials</h1>
+    <p class="lede">Everything to buy for the 2026 outdoor lighting plan: the permanent roof lights, shrub nets, entrance decor and the power accessories. Tick items off as you buy them; ticks stay in this browser.</p>
+    <div class="figs" id="figs"></div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <h2>Where the money goes</h2>
+    <div class="budget" id="budget" role="img"></div>
+    <div class="keys" id="keys"></div>
+
+    <div class="meter" aria-live="polite">
+      <b id="boughtTxt">Bought $0.00 of $620.79</b>
+      <div class="bar"><i id="boughtBar"></i></div>
+      <span id="leftTxt"></span>
+    </div>
+
+    <div id="sections"></div>
+
+    <section class="sec">
+      <h2>Optional and not included</h2>
+      <p>Not in the materials total.</p>
+      <ul class="opt" id="optional"></ul>
+    </section>
+
+    <section class="sec">
+      <h2>Before you order</h2>
+      <ul class="notes">
+        <li>Prices are planning estimates from the project report (5 Dec 2026). Tax, reindeer, optional decor, outlet upgrades and any extra tracks are excluded.</li>
+        <li>Order the roof kit first and ask the installer to confirm any proprietary Gen 2 extensions before the install date. Without the extension allowance, materials are $585.79.</li>
+        <li>Labour for the roofline install is estimated at $400–700 and is not a confirmed quote. Hire an insured, experienced installer; the roof is 12:12 (45°).</li>
+        <li>Use outdoor-rated accessories and keep every electrical connection off the ground. Solar lanterns need enough daylight on the walk.</li>
+        <li>Shop links open an Amazon search for an item that matches the spec; check the listing against the "What to buy" notes.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<footer class="band"><div class="wrap">Decatur, GA &middot; Christmas 2026 lighting plan &middot; planning estimates</div></footer>
+<div id="toast" role="status"></div>
+
+<script type="module">
+import { CATEGORIES, ITEMS, OPTIONAL, LABOR, money, total } from './inventory.js';
+{
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const COLORS = { roof: '#2f9e76', nets: '#c8a24a', entry: '#c8283c', power: '#5a7fa8' };
+  const sum = total(), byCat = id => ITEMS.filter(i => i.cat === id);
+  const KEY = 'home-lighting-bought';
+  let bought = new Set();
+  try { bought = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { /* storage unavailable */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...bought])); } catch { /* ignore */ } };
+
+  $('title').textContent = `Shopping list: ${money(sum)} in materials`;
+  const roof = ITEMS.find(i => i.id === 'roof-kit'), cond = ITEMS.filter(i => i.conditional);
+  $('figs').innerHTML = [
+    [money(sum), 'materials, all categories'],
+    [money(roof.price), 'roof light kit, 100 ft black'],
+    [String(ITEMS.length), 'line items to buy'],
+    ['$' + Math.round(sum + LABOR[0]).toLocaleString('en-US') + '–' + Math.round(sum + LABOR[1]).toLocaleString('en-US'), 'first year incl. installer labour'],
+  ].map(([b, s]) => `<div class="fig"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+
+  $('budget').innerHTML = CATEGORIES.map(c => `<i style="width:${total(byCat(c.id)) / sum * 100}%;background:${COLORS[c.id]}" title="${esc(c.name)}"></i>`).join('');
+  $('budget').setAttribute('aria-label', CATEGORIES.map(c => `${c.name} ${money(total(byCat(c.id)))}`).join(', '));
+  $('keys').innerHTML = CATEGORIES.map(c => `<span style="--c:${COLORS[c.id]}">${esc(c.name)} <b>${money(total(byCat(c.id)))}</b></span>`).join('');
+
+  $('sections').innerHTML = CATEGORIES.map(c => {
+    const items = byCat(c.id);
+    return `<section class="sec" id="cat-${c.id}">
+      <h2>${esc(c.name)} &middot; ${money(total(items))}</h2><p>${esc(c.note)}</p>
+      <table class="stack"><thead><tr><th></th><th>Item</th><th class="n">Qty</th><th class="n">Est. cost</th><th>Shop</th></tr></thead><tbody>
+      ${items.map(i => `<tr id="${esc(i.id)}">
+        <td class="ck"><input type="checkbox" data-id="${esc(i.id)}" aria-label="Bought ${esc(i.name)}"></td>
+        <td><span class="name">${esc(i.name)}</span>${i.conditional ? '<span class="cond">only if installer confirms</span>' : ''}
+          <div class="look">${esc(i.look[0])}</div>
+          <details><summary>Specs and what to buy</summary><ul>${i.specs.concat(i.look.slice(1)).map(t => `<li>${esc(t)}</li>`).join('')}</ul></details></td>
+        <td class="n" data-l="Qty">${esc(i.qtyText || i.qty)} ${esc(i.unit)}</td>
+        <td class="n" data-l="Est. cost">${money(i.price)}${i.each ? `<div class="look">${money(i.each)} each</div>` : ''}</td>
+        <td class="go"><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.linkText)} &#8599;</a></td>
+      </tr>`).join('')}
+      <tr class="sub"><td class="ck"></td><td>Subtotal</td><td></td><td class="n" data-l="Subtotal">${money(total(items))}</td><td></td></tr>
+      </tbody></table></section>`;
+  }).join('');
+
+  $('optional').innerHTML = OPTIONAL.map(o => `<li>${esc(o.name)}${o.price ? ` &middot; about ${money(o.price)}` : ' &middot; priced separately'}</li>`).join('')
+    + `<li>Installer labour &middot; ${money(LABOR[0])}–${money(LABOR[1])} (estimate, not a quote)</li>`;
+
+  function render() {
+    document.querySelectorAll('input[data-id]').forEach(cb => {
+      cb.checked = bought.has(cb.dataset.id); cb.closest('tr').classList.toggle('done', cb.checked);
+    });
+    const got = total(ITEMS.filter(i => bought.has(i.id)));
+    $('boughtTxt').textContent = `Bought ${money(got)} of ${money(sum)}`;
+    $('boughtBar').style.width = (got / sum * 100) + '%';
+    $('leftTxt').textContent = `${ITEMS.length - bought.size} of ${ITEMS.length} items left · ${money(sum - got)} to go`;
+  }
+  document.addEventListener('change', e => {
+    const id = e.target.dataset?.id; if (!id) return;
+    e.target.checked ? bought.add(id) : bought.delete(id); save(); render();
+  });
+  $('reset').onclick = () => { bought.clear(); save(); render(); };
+
+  const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 1800); };
+  $('copy').onclick = async () => {
+    const lines = CATEGORIES.flatMap(c => [`${c.name} (${money(total(byCat(c.id)))})`,
+      ...byCat(c.id).map(i => `[${bought.has(i.id) ? 'x' : ' '}] ${i.qtyText || i.qty} ${i.unit} - ${i.name} - ${money(i.price)}`), '']);
+    lines.push(`Materials total: ${money(sum)}`);
+    try { await navigator.clipboard.writeText(lines.join('\n')); toast('Shopping list copied'); }
+    catch { toast('Copy was blocked by the browser'); }
+  };
+  render();
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
+}
+</script>
+</body>
+</html>

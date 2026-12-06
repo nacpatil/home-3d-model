@@ -9,7 +9,7 @@
   canvas { display: block; }
   #panel {
     position: fixed; top: 14px; left: 14px; padding: 12px 14px; border-radius: 10px;
-    background: rgba(20, 28, 32, .82); color: #eef2f0; backdrop-filter: blur(6px); width: 300px;
+    background: rgba(20, 28, 32, .82); color: #eef2f0; backdrop-filter: blur(6px); width: 330px;
     max-height: calc(100vh - 56px); overflow-y: auto; box-sizing: border-box;
   }
   #legend { margin-top: 10px; }
@@ -42,6 +42,27 @@
   #show { position: fixed; top: 14px; left: 14px; display: none; }
   body.clean #panel, body.clean #hint { display: none; }
   body.clean #show { display: block; }
+  .item .spec { margin-left: auto; flex: none; padding: 3px 8px; font-size: 11px; }
+  a.shop { display: block; margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: #1f5c47; color: #fff; text-decoration: none; font-size: 12.5px; font-weight: 600; text-align: center; }
+  a.shop:hover { background: #26705a; }
+  #modal { position: fixed; inset: 0; display: none; place-items: center; background: rgba(6,10,12,.55); z-index: 20; padding: 16px; }
+  #modal.open { display: grid; }
+  #card { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #f7f5f0; color: #1c2321; border-radius: 12px;
+          box-shadow: 0 20px 60px rgba(0,0,0,.45); font-size: 14px; line-height: 1.5; }
+  #card header { display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid #e2ddd3; position: sticky; top: 0; background: #f7f5f0; }
+  #card header .sw { width: 28px; height: 8px; }
+  #card h2 { margin: 0; font-size: 18px; flex: 1; }
+  #card .x { background: #e8e4db; color: #1c2321; border: 0; width: 32px; height: 32px; font-size: 18px; padding: 0; }
+  #card .about { margin: 12px 18px 4px; color: #3d4744; }
+  .buy { margin: 12px 18px; padding: 12px 14px; border: 1px solid #e2ddd3; border-radius: 10px; background: #fff; }
+  .buy h3 { margin: 0 0 2px; font-size: 15px; }
+  .buy .meta { font-size: 13px; color: #5b6562; margin-bottom: 6px; }
+  .buy .meta b { color: #1f5c47; }
+  .buy h4 { margin: 8px 0 2px; font-size: 12px; color: #5b6562; font-weight: 650; }
+  .buy ul { margin: 0; padding-left: 18px; }
+  .buy a { display: inline-block; margin-top: 8px; color: #1f5c47; font-weight: 600; }
+  .cond { display: inline-block; font-size: 11px; background: #fbe9c6; color: #7a4b00; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  #card footer { padding: 4px 18px 18px; font-size: 12px; color: #5b6562; }
   #hint { position: fixed; bottom: 12px; left: 14px; font-size: 11px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 </style>
 <script type="importmap">
@@ -55,6 +76,7 @@
 <div id="panel">
   <h1>House lighting design</h1>
   <p>Front-accurate model from the blueprints and photos, with the planned permanent roof lights (WLED effects) and seasonal decor.</p>
+  <a class="shop" href="inventory.html">Shopping list: everything to buy &rarr;</a>
   <div class="sec">Time of day</div>
   <div class="row" id="time">
     <button data-time="day">Day</button>
@@ -87,13 +109,14 @@
     <button data-view="outlet">Outlet</button>
     <button data-view="out1">Output 1 links</button>
   </div>
-  <details id="legendBox">
-    <summary>Components (plan legend)</summary>
+  <details id="legendBox" open>
+    <summary>Components: tap Specs for what to buy</summary>
     <div id="legend"></div>
     <p class="foot">Hover a row to isolate it; untick to hide. Dashed = unlit cable. Lengths from the report; model lengths are approximate.</p>
   </details>
 </div>
 <button id="show">Show panel</button>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div id="card"></div></div>
 <div id="hint">Drag to orbit &middot; right-drag to pan &middot; scroll to zoom</div>
 
 <script type="module">
@@ -104,6 +127,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ITEMS, componentInfo, money } from './inventory.js';
 
 /* Coordinates (feet): x = left→right as seen from the street (house spans 0..39),
    y = up, z = toward the street. The garage-wing gable wall is the plane z = 0;
@@ -942,16 +966,49 @@ function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementBy
     const row = document.createElement('label'); row.className = 'item';
     row.innerHTML = `<input type="checkbox" checked id="c${i}">
       <span class="sw${c.dashed ? ' dash' : ''}" style="--c:${hex}"></span>
-      <span class="txt"><b></b><small></small></span>`;
+      <span class="txt"><b></b><small></small></span>
+      <button class="spec" type="button">Specs</button>`;
     row.querySelector('b').textContent = c.name;
     row.querySelector('small').textContent = c.detail + (c.len ? ` · ${ft(c.len)}` : '');
     row.querySelector('input').onchange = e => { c.on = e.target.checked; refresh(); };
+    row.querySelector('.spec').onclick = e => { e.preventDefault(); e.stopPropagation(); openSpecs(c, hex); };
     row.onmouseenter = () => { focus = c; refresh(); };
     row.onmouseleave = () => { focus = null; refresh(); };
     list.appendChild(row);
   });
   document.getElementById('hl').onclick = () => setHighlights(!hlOn);
 }
+
+/* ---------- specs popup: what each component is and the ideal item to buy ---------- */
+const modal = document.getElementById('modal'), card = document.getElementById('card');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function openSpecs(c, hex) {
+  const info = componentInfo(c.name) || { about: c.detail, items: [] };
+  card.replaceChildren();
+  const head = el('header');
+  const sw = el('span', 'sw' + (c.dashed ? ' dash' : '')); sw.style.setProperty('--c', hex);
+  const h = el('h2', null, c.name.replace(/\s+/g, ' ')); h.id = 'mtitle';
+  const x = el('button', 'x', '×'); x.setAttribute('aria-label', 'Close'); x.onclick = closeSpecs;
+  head.append(sw, h, x); card.append(head, el('p', 'about', info.about));
+  info.items.map(id => ITEMS.find(i => i.id === id)).filter(Boolean).forEach(it => {
+    const b = el('div', 'buy'), t = el('h3', null, it.name);
+    if (it.conditional) t.append(el('span', 'cond', 'only if needed'));
+    const meta = el('div', 'meta');
+    meta.append(`Qty ${it.qtyText || it.qty} ${it.unit} · est. `, el('b', null, money(it.price)), it.each ? ` (${money(it.each)} each)` : '');
+    b.append(t, meta, el('h4', null, 'Specs'));
+    const ul = el('ul'); it.specs.forEach(sp => ul.append(el('li', null, sp))); b.append(ul);
+    b.append(el('h4', null, 'What to buy'));
+    const ul2 = el('ul'); it.look.forEach(sp => ul2.append(el('li', null, sp))); b.append(ul2);
+    const a = el('a', null, it.linkText + ' ↗'); a.href = it.link; a.target = '_blank'; a.rel = 'noopener';
+    const a2 = el('a', null, 'In shopping list →'); a2.href = 'inventory.html#' + it.id; a2.style.marginLeft = '14px';
+    b.append(a, a2); card.append(b);
+  });
+  card.append(el('footer', null, 'Prices are planning estimates from the project report (Dec 2026); links search Amazon. Verify specs and compatibility before buying.'));
+  modal.classList.add('open'); x.focus();
+}
+function closeSpecs() { modal.classList.remove('open'); }
+modal.onclick = e => { if (e.target === modal) closeSpecs(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSpecs(); });
 
 const VIEWS = {
   hero:  [[2, 5.2, 60],   [19, 11.5, -6]],
@@ -994,6 +1051,10 @@ setNet(q.get('net') || 'warm');
 setTime(q.get('time') || (q.get('night') === '1' ? 'night' : 'dusk'));
 setHighlights(q.get('hl') === '1');
 if (q.get('clean') === '1') clean(true);
+if (q.get('specs')) {                                   // e.g. ?specs=B opens that component's popup
+  const c = COMPONENTS.find(c => c.name.replace(/\s+/g, ' ').toLowerCase().startsWith(q.get('specs').toLowerCase()));
+  if (c) openSpecs(c, '#' + new THREE.Color(c.color).getHexString());
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
