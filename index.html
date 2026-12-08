@@ -165,7 +165,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ITEMS, componentInfo, money, POWER_LOAD, loadTotals, SHRUBS, netPlan } from './inventory.js';
+import { ITEMS, componentInfo, money, POWER_LOAD, loadTotals, SHRUBS, NET_SIZES, netPlan } from './inventory.js';
 
 /* Coordinates (feet): x = left→right as seen from the street (house spans 0..39),
    y = up, z = toward the street. The garage-wing gable wall is the plane z = 0;
@@ -540,7 +540,9 @@ function lumpy(detail = 5, amp = .1, uvs = .5) {
     v.multiplyScalar(1 + amp * d / 2.4); p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  return worldUV(g, uvs);
+  // Surface radius factor in any unit direction u, so things can sit exactly on the blob (used by the shrub nets).
+  const F = u => { let d = 0; waves.forEach(([dir, f, ph], k) => d += Math.sin((u[0] * dir.x + u[1] * dir.y + u[2] * dir.z) * f + ph) / (1 + k * .45)); return 1 + amp * d / 2.4; };
+  const out = worldUV(g, uvs); out.userData.F = F; return out;
 }
 function shrub(x, z, rx, ry, rz = rx, mat = M.shrub) {
   const m = add(lumpy(5, .09), mat);
@@ -548,7 +550,10 @@ function shrub(x, z, rx, ry, rz = rx, mat = M.shrub) {
 }
 const netted = [];                                                   // shrubs that get net lights (report p.4)
 // Front shrubs from the shared shrub list (sizes measured off the street photo). The blob's visible height is 1.85 × its y radius.
-SHRUBS.forEach(sh => { const m = shrub(sh.x, sh.z, sh.w / 2, sh.h / 1.85, sh.d / 2); if (!sh.off) netted.push(m); });
+// Tape measurements typed into the shopping list's net calculator (same browser) replace the photo estimates.
+const SAVED_SHRUBS = (() => { try { return JSON.parse(localStorage.getItem('home-lighting-shrubs')) || {}; } catch { return {}; } })();
+const SH = SHRUBS.map(sh => ({ ...sh, ...(SAVED_SHRUBS[sh.id] || {}) }));
+SH.forEach(sh => { sh.mesh = shrub(sh.x, sh.z, sh.w / 2, sh.h / 1.85, sh.d / 2); if (!sh.off) netted.push(sh.mesh); });
 shrub(-13, -2, 4.5, 1.8, 2.5); shrub(-20, -2, 3.5, 1.9, 2.5);        // side hedge
 { // japanese maple
   const t = add(new THREE.CylinderGeometry(.12, .18, 2.6, 6), M.trunk); t.position.set(30.2, 1.3, 4.6);
@@ -758,26 +763,56 @@ const CTRL = [17.72, 7.5, -8.5];
 }
 
 // ---- Seasonal decor ----
+// Shrub nets, one component per shrub. Each net is drawn at its real size and bulb grid, draped over the shrub the way
+// the fit check in inventory.js lays it (arc length up the front and round the sides), so gaps and bunching show.
+NET.list = [];
 {
-  const c = comp('Seasonal decor', 'Shrub net lights', (P => `${P.std} × 4×6 ft + ${P.big} × 9.8×6.6 ft, warm white`)(netPlan()), 0xb388ff);
-  const wire = new THREE.MeshBasicMaterial({ color: 0xb388ff, wireframe: true });
-  const spots = [];
-  netted.forEach(s => {
-    const w = new THREE.Mesh(s.geometry, wire); w.position.copy(s.position); w.scale.copy(s.scale).multiplyScalar(1.03); c.hl.add(w);
-    s.updateMatrixWorld();
-    const pa = s.geometry.attributes.position, n = Math.min(420, Math.max(40, s.scale.x * s.scale.y * 30 | 0));
-    for (let k = 0; k < n; k++) {
-      const v = new THREE.Vector3().fromBufferAttribute(pa, rnd() * pa.count | 0).multiplyScalar(1.02);
-      if (v.y < -.55) continue;                                       // nets don't reach the very bottom
-      spots.push(v.applyMatrix4(s.matrixWorld));
+  const PALETTE = [0xb388ff, 0x8c9eff, 0xea80fc, 0x80d8ff, 0x64ffda, 0xccff90, 0xffe57f, 0xffab91, 0xf48fb1, 0xce93d8, 0x90caf9];
+  const plan = netPlan(SH, Object.fromEntries(SH.map(s => [s.id, { size: s.size, n: s.n }])));
+  const bulbGeo = new THREE.SphereGeometry(.055, 8, 6), gapGeo = new THREE.SphereGeometry(.07, 6, 4);
+  const wireMat = NET.wire = new THREE.LineBasicMaterial({ color: 0x223d1f }), gapMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+  const pct = v => Math.floor(v * 100) + '%', f1 = n => (+n).toFixed(1).replace(/\.0$/, '');
+  plan.rows.forEach((r, k) => {
+    const sh = SH.find(s => s.id === r.id), m = sh.mesh, F = m.geometry.userData.F, use = r.calc.use, size = NET_SIZES[r.size];
+    const c = comp('Shrub nets · one per shrub', r.name, `${r.n} × ${size.short} ft · covers ${pct(r.cov)}`, PALETTE[k % PALETTE.length]);
+    c.mesh = m;
+    const world = (d, lift) => { const f = F(d) * lift; return new THREE.Vector3(d[0] * f * m.scale.x, d[1] * f * m.scale.y, d[2] * f * m.scale.z).add(m.position); };
+    const bulbs = [], wire = [], glow = [];
+    use.nets.forEach(nt => {
+      const P = nt.grid.map(b => b && world(b.d, 1.035)), Q = nt.grid.map(b => b && world(b.d, 1.06));
+      P.forEach(p => p && bulbs.push(p));
+      for (let j = 0; j < nt.nv; j++) for (let i = 0; i < nt.nu; i++) {
+        const id = j * nt.nu + i;
+        [[i < nt.nu - 1, id + 1], [j < nt.nv - 1, id + nt.nu]].forEach(([ok, to]) => {
+          if (ok && P[id] && P[to]) { wire.push(P[id], P[to]); glow.push(Q[id], Q[to]); }
+        });
+      }
+    });
+    c.g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wireMat));
+    c.hl.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(glow), new THREE.LineBasicMaterial({ color: c.color })));
+    // Red dots: places on the street-facing half the nets don't reach.
+    if (use.gaps.length) {
+      const g = new THREE.InstancedMesh(gapGeo, gapMat, use.gaps.length), m4 = new THREE.Matrix4(), G = { A: m.scale.x, B: m.scale.y, C: m.scale.z, y0: m.position.y };
+      use.gaps.forEach((p, i) => {
+        const d = [p[0] / G.A, (p[1] - G.y0) / G.B, p[2] / G.C], L = Math.hypot(...d), w = world(d.map(v => v / L), 1.05);
+        g.setMatrixAt(i, m4.makeTranslation(w.x, w.y, w.z));
+      });
+      c.hl.add(g);
     }
+    const mesh = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), bulbs.length), m4 = new THREE.Matrix4();
+    bulbs.forEach((p, i) => { mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)); mesh.setColorAt(i, new THREE.Color()); });
+    c.g.add(mesh); lightMeshes.push(mesh);
+    NET.list.push({ mesh, pos: bulbs, var: bulbs.map(() => .55 + rnd() * .45) });
+    const other = r.size === 'std' ? r.calc.big : r.calc.std;
+    c.info = {
+      items: [size.item],
+      about: `${f1(sh.w)} ft wide × ${f1(sh.d)} ft deep × ${f1(sh.h)} ft tall. ${r.n} × ${size.name} net${r.n > 1 ? 's' : ''}, laid ${use.desc}. ` +
+        `Draped at real size, the nets cover ${pct(use.cov)} of the shrub's street-facing half (${Math.round(use.area)} sq ft above the bottom 10%)` +
+        (use.gaps.length ? `; the red dots in the highlight show the gaps.` : ', with no gaps.') +
+        (use.bunched > .02 ? ` About ${pct(use.bunched)} of the bulbs bunch up where the net gathers over the top.` : '') +
+        ` The other size would take ${other.n} × ${NET_SIZES[other.size].short} ft (covering ${pct(other.cov)}).`,
+    };
   });
-  NET.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length);
-  const m4 = new THREE.Matrix4();
-  spots.forEach((p, i) => { NET.mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)); NET.mesh.setColorAt(i, new THREE.Color()); });
-  NET.pos = spots; NET.var = spots.map(() => .55 + rnd() * .45);
-  c.g.add(NET.mesh); lightMeshes.push(NET.mesh);
-  hlLabel(c, 'Net lights', [-3.5, 9.4, -3.5], 1.2);
 }
 {
   const c = comp('Seasonal decor', 'Wreath + red bows', '24 in prelit wreath, 4–6 bows', 0xff3b3b);
@@ -911,6 +946,7 @@ function setTime(name) {
   u.top.value.setRGB(...T.top); u.mid.value.setRGB(...T.mid); u.bot.value.setRGB(...T.bot);
   u.glowCol.value.setRGB(...T.glow); u.glowAmt.value = T.ga;
   sun.color.set(T.sun[0]); sun.intensity = T.sun[1]; sun.castShadow = timeOfDay === 'day';
+  NET.wire?.color.setHex(0x223d1f).multiplyScalar({ day: 1, dusk: .35, night: .12 }[timeOfDay]);   // unlit wire: fade it with the daylight
   hemi.color.set(T.hemi[0]); hemi.intensity = T.hemi[1];
   renderer.toneMappingExposure = T.exp;
   [bloom.strength, bloom.radius, bloom.threshold] = T.bloom;
@@ -970,16 +1006,16 @@ function updateLights(t) {
     c.col.setRGB(0, 0, 0); c.grp.forEach(L => c.col.add(L.c)); c.col.multiplyScalar(1 / c.grp.length);
     c.l.color.copy(c.col); c.l.intensity = dark ? 14 * bri : 0;
   });
-  if (NET.mesh) {
-    NET.mesh.visible = lightsOn && netMode !== 'off';
-    NET.pos.forEach((p, i) => {
+  NET.list.forEach(N => {
+    N.mesh.visible = lightsOn && netMode !== 'off';
+    N.pos.forEach((p, i) => {
       if (netMode === 'match') f(i, p, t, tmp);
       else if (netMode === 'multi') tmp.copy([PAL.red, PAL.green, PAL.blue, PAL.amber, PAL.magenta][i % 5]);
       else tmp.copy(PAL.warm);
-      NET.mesh.setColorAt(i, tmp.multiplyScalar(NET.var[i] * 3.2 * bri));
+      N.mesh.setColorAt(i, tmp.multiplyScalar(N.var[i] * 3.2 * bri));
     });
-    NET.mesh.instanceColor.needsUpdate = true;
-  }
+    N.mesh.instanceColor.needsUpdate = true;
+  });
 }
 
 /* ---------- legend: one colour-coded row per component ---------- */
@@ -1022,7 +1058,7 @@ function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementBy
 const modal = document.getElementById('modal'), card = document.getElementById('card');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function openSpecs(c, hex) {
-  const info = componentInfo(c.name) || { about: c.detail, items: [] };
+  const info = c.info || componentInfo(c.name) || { about: c.detail, items: [] };
   card.replaceChildren();
   const head = el('header');
   const sw = el('span', 'sw' + (c.dashed ? ' dash' : '')); sw.style.setProperty('--c', hex);
@@ -1186,8 +1222,7 @@ addEventListener('keydown', e => {
 /* ---------- hover in 3D: point at a lit item, a shrub or a highlight to isolate it; click for its specs ---------- */
 const OWNER = new Map();                                 // extra hover targets that live outside a component's group
 {
-  const shrubNets = COMPONENTS.find(c => c.name.startsWith('Shrub net'));
-  netted.forEach(s => OWNER.set(s, shrubNets));          // pointing at a netted shrub means its nets
+  COMPONENTS.forEach(c => c.mesh && OWNER.set(c.mesh, c));   // pointing at a netted shrub means that shrub's nets
   const outlet = COMPONENTS.find(c => c.name.startsWith('GFCI'));
   const proxy = new THREE.Mesh(new THREE.BoxGeometry(.5, .8, .7), new THREE.MeshBasicMaterial({ visible: false }));
   proxy.position.set(17.7, 1, -8.5); outlet.g.add(proxy); // the outlet box itself is tiny

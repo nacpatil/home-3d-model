@@ -29,43 +29,136 @@ export const SHRUBS = [
 ];
 // Price of the 9.8 × 6.6 ft net is an estimate (listings vary, about $18–26).
 export const NET_SIZES = {
-  std: { id: 'std', item: 'nets', name: '4 × 6 ft, 150 LED', short: '4×6', a: 4, b: 6, price: 14.78, watts: [7, 12] },
-  big: { id: 'big', item: 'nets-big', name: '9.8 × 6.6 ft, 200 LED', short: '9.8×6.6', a: 6.6, b: 9.8, price: 22, watts: [4, 10] },
+  // a × b in feet, with the bulb grid along a and along b (150 = 10 × 15, ~200 = 12 × 17).
+  std: { id: 'std', item: 'nets', name: '4 × 6 ft, 150 LED', short: '4×6', a: 4, b: 6, grid: [10, 15], price: 14.78, watts: [7, 12] },
+  big: { id: 'big', item: 'nets-big', name: '9.8 × 6.6 ft, 200 LED', short: '9.8×6.6', a: 6.6, b: 9.8, grid: [12, 17], price: 22, watts: [4, 10] },
 };
 export const NET_METHOD = {
-  overlap: 1.15,   // nets overlap at seams and gather on curves
-  skirt: .9,       // the bottom ~10% near the mulch is left bare
-  stretch: 1.1,    // a net can be pulled about 10% past its size
+  target: .95,     // a shrub "fits" when nets cover at least 95% of its street-facing half
+  skirt: .1,       // the bottom 10% of the height, by the mulch, doesn't need covering
+  overlap: .25,    // ft that neighbouring nets overlap at a seam
+  sample: .2,      // ft between coverage check points
+  maxNets: 8,
 };
-// Treat a shrub as an ellipsoid. Cover its street-facing half: from the ground on one side, round the front to the ground
-// on the other side ("across"), and from the ground at the front up to the top ("up").
-const ellipseHalf = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))) / 2;
-const ellipsoidArea = (a, b, c, p = 1.6075) => 4 * Math.PI * (((a * b) ** p + (a * c) ** p + (b * c) ** p) / 3) ** (1 / p);
-export function netCalc(sh) {
-  const M = NET_METHOD;
-  const area = ellipsoidArea(sh.w / 2, sh.d / 2, sh.h / 2) / 2 * M.skirt;
-  const across = ellipseHalf(sh.w / 2, sh.d / 2), up = ellipseHalf(sh.h / 2, sh.d / 2) * .85;
-  const count = n => {
-    const one = (across <= n.a * M.stretch && up <= n.b * M.stretch) || (across <= n.b * M.stretch && up <= n.a * M.stretch);
-    return Math.max(Math.ceil(area * M.overlap / (n.a * n.b)), one ? 1 : 2);
+
+/* ---- Draping geometry ----
+   A shrub is an ellipsoid with half-widths A (side to side), B (up) and C (front to back), sunk so its visible
+   height is h: centre at 0.85·B above the ground (the same shape the 3D model draws).
+   Surface point at latitude φ and longitude θ (θ = 0 faces the street):
+     x = A·|cos φ|·sin θ,  y = B·sin φ,  z = C·cos φ·cos θ     (φ runs past 90° to reach over the top to the back).
+   A net is laid like a real one: its bottom edge on the ground at the front, its threads running up the front
+   meridian (arc length t) and round the parallels (arc length s from the front centre line). Near the top the
+   parallels get short, so a net's side threads bunch up and lap round the back, which is what happens in a yard.
+   Coverage = share of check points on the street-facing half (above the skirt) that lie inside a mesh cell. */
+const ASIN_G = Math.asin(-.85);
+function cumTable(f, a, b, N = 720) {
+  const xs = new Float64Array(N + 1), cs = new Float64Array(N + 1), h = (b - a) / N;
+  for (let i = 0; i <= N; i++) { xs[i] = a + i * h; if (i) cs[i] = cs[i - 1] + (f(xs[i - 1]) + f(xs[i])) / 2 * h; }
+  const inv = v => {                                         // arc length → parameter
+    if (v <= 0) return a; if (v >= cs[N]) return b;
+    let lo = 0, hi = N; while (hi - lo > 1) { const m = (lo + hi) >> 1; (cs[m] < v ? lo = m : hi = m); }
+    return xs[lo] + (v - cs[lo]) / (cs[hi] - cs[lo] || 1) * h;
   };
-  const std = count(NET_SIZES.std), big = count(NET_SIZES.big);
-  // Cheapest wins; on a tie the smaller net (less excess to tuck away).
-  const pick = big * NET_SIZES.big.price < std * NET_SIZES.std.price ? 'big' : 'std';
-  return { area, across, up, std, big, pick };
+  const at = x => { const i = Math.min(N - 1, Math.max(0, Math.floor((x - a) / h))); return cs[i] + (x - xs[i]) / h * (cs[i + 1] - cs[i]); };
+  return { inv, at, total: cs[N] };
+}
+export function shrubGeom(sh) {
+  const A = sh.w / 2, C = sh.d / 2, B = sh.h / 1.85, y0 = .85 * B;
+  const mer = cumTable(p => Math.hypot(B * Math.cos(p), C * Math.sin(p)), ASIN_G, Math.PI - ASIN_G);
+  const par = cumTable(q => Math.hypot(A * Math.cos(q), C * Math.sin(q)), 0, Math.PI);
+  const point = (p, q) => [A * Math.abs(Math.cos(p)) * Math.sin(q), y0 + B * Math.sin(p), C * Math.cos(p) * Math.cos(q)];
+  const dir = (p, q) => [Math.abs(Math.cos(p)) * Math.sin(q), Math.sin(p), Math.cos(p) * Math.cos(q)];
+  // (s, t) on the surface → latitude/longitude; null where the net runs past the ground at the back (tucked under).
+  const map = (s, t) => {
+    if (t < 0 || t > mer.total) return null;
+    const p = mer.inv(t), c = Math.max(Math.abs(Math.cos(p)), 1e-3), q = Math.min(Math.abs(s) / c, par.total);
+    return [p, Math.sign(s) * par.inv(q), Math.abs(s) / c > par.total];
+  };
+  return { A, B, C, y0, mer, par, point, dir, map, tTop: mer.at(Math.PI / 2) };
+}
+function targets(G, sh) {
+  const out = [], step = NET_METHOD.sample, yMin = NET_METHOD.skirt * sh.h;
+  const p0 = Math.asin(Math.min(1, (yMin - G.y0) / G.B)), t0 = G.mer.at(p0);
+  for (let t = t0 + step / 2; t < G.tTop; t += step) {
+    const p = G.mer.inv(t), L = Math.abs(Math.cos(p)) * G.par.at(Math.PI / 2);
+    for (let s = -L + step / 2; s < L; s += step) out.push(G.point(p, Math.sign(s) * G.par.inv(Math.abs(s) / Math.abs(Math.cos(p)))));
+  }
+  return out;
+}
+// Lay n nets of one size in one arrangement; returns every bulb, the wire grid and the coverage.
+function lay(G, T, size, n, across, cols) {
+  const [ga, gb] = size.grid, rows = Math.ceil(n / cols), ov = NET_METHOD.overlap;
+  const w = across === 'a' ? size.a : size.b, ht = across === 'a' ? size.b : size.a;
+  const nu = across === 'a' ? ga : gb, nv = across === 'a' ? gb : ga;
+  const nets = [];
+  for (let r = 0, left = n; r < rows; r++) {
+    const k = Math.min(cols, left); left -= k;
+    for (let c = 0; c < k; c++) {
+      const sc = (c - (k - 1) / 2) * (w - ov), t0 = r * (ht - ov), grid = [];
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+        const m = G.map(sc - w / 2 + i * w / (nu - 1), t0 + j * ht / (nv - 1));
+        grid.push(m ? { p: G.point(m[0], m[1]), d: G.dir(m[0], m[1]), bunched: m[2] } : null);
+      }
+      nets.push({ nu, nv, grid });
+    }
+  }
+  // Coverage: a check point is covered if a bulb lies within ~one mesh cell (spatial hash of the bulbs).
+  const cell = Math.max(w / (nu - 1), ht / (nv - 1)) * .8, H = new Map(), key = (x, y, z) => `${x},${y},${z}`;
+  let bulbs = 0, bunched = 0;
+  nets.forEach(nt => nt.grid.forEach(b => {
+    if (!b) return; bulbs++; if (b.bunched) bunched++;
+    const k = key(...b.p.map(v => Math.floor(v / cell))); (H.get(k) || H.set(k, []).get(k)).push(b.p);
+  }));
+  const gaps = [];
+  T.forEach(pt => {
+    const [cx, cy, cz] = pt.map(v => Math.floor(v / cell));
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++)
+      for (const q of H.get(key(cx + x, cy + y, cz + z)) || []) if ((q[0] - pt[0]) ** 2 + (q[1] - pt[1]) ** 2 + (q[2] - pt[2]) ** 2 <= cell * cell) return;
+    gaps.push(pt);
+  });
+  const total = nets.length * nu * nv;
+  return { n, across, cols, rows, nets, gaps, cov: 1 - gaps.length / T.length, tucked: 1 - bulbs / total, bunched: bunched / total,
+    desc: `${cols > 1 ? cols + ' side by side' : 'single column'}${rows > 1 ? `, ${rows} rows` : ''}, ${w} ft across × ${ht} ft up and over` };
+}
+// Best arrangement of exactly n nets of a size.
+export function drape(sh, sizeKey, n) {
+  const G = shrubGeom(sh), T = targets(G, sh), size = NET_SIZES[sizeKey];
+  let best = null;
+  for (const across of ['a', 'b']) for (let cols = 1; cols <= n; cols++) {
+    const r = lay(G, T, size, n, across, cols);
+    if (!best || r.cov > best.cov + 1e-9 || (Math.abs(r.cov - best.cov) < 1e-9 && r.tucked < best.tucked)) best = r;
+  }
+  return { ...best, size: sizeKey, area: T.length * NET_METHOD.sample ** 2 };
+}
+// Fewest nets of a size that reach the coverage target (or the best possible at maxNets).
+export function fit(sh, sizeKey, nForce) {
+  if (nForce) return drape(sh, sizeKey, nForce);
+  let r;
+  for (let n = 1; n <= NET_METHOD.maxNets; n++) { r = drape(sh, sizeKey, n); if (r.cov >= NET_METHOD.target) break; }
+  return r;
+}
+export function netCalc(sh, choice = {}) {
+  const std = fit(sh, 'std'), big = fit(sh, 'big');
+  const cost = r => r.n * NET_SIZES[r.size].price + (r.cov < NET_METHOD.target ? 1e6 : 0);
+  const pick = cost(big) < cost(std) ? 'big' : 'std';
+  const size = choice.size && choice.size !== 'auto' ? choice.size : pick;
+  const n = +choice.n || 0;
+  const use = n ? fit(sh, size, n) : (size === 'std' ? std : big);
+  return { area: use.area, std, big, pick, size, use };
 }
 export function netPlan(shrubs = SHRUBS, choice = {}) {
   const rows = shrubs.filter(s => !s.off).map(s => {
-    const c = netCalc(s), size = choice[s.id] && choice[s.id] !== 'auto' ? choice[s.id] : c.pick;
-    return { ...s, calc: c, size, n: c[size], cost: c[size] * NET_SIZES[size].price };
+    const c = netCalc(s, choice[s.id] || {});
+    return { ...s, calc: c, size: c.size, n: c.use.n, cov: c.use.cov, cost: c.use.n * NET_SIZES[c.size].price };
   });
   const qty = k => rows.filter(r => r.size === k).reduce((t, r) => t + r.n, 0);
   return { rows, std: qty('std'), big: qty('big'), cost: rows.reduce((t, r) => t + r.cost, 0) };
 }
 const ft1 = n => n.toFixed(1).replace(/\.0$/, '');
 const PLAN = netPlan();
+const pct = v => Math.floor(v * 100) + '%';
 const planLines = size => PLAN.rows.filter(r => r.size === size)
-  .map(r => `${r.name} (${ft1(r.w)} × ${ft1(r.h)} ft): ${r.n} net${r.n > 1 ? 's' : ''}`);
+  .map(r => `${r.name} (${ft1(r.w)} × ${ft1(r.h)} ft): ${r.n} net${r.n > 1 ? 's' : ''}, covers ${pct(r.cov)}`);
 const bedCount = bed => PLAN.rows.filter(r => r.bed === bed).reduce((t, r) => t + r.n, 0);
 
 export const ITEMS = [
@@ -100,7 +193,7 @@ export const ITEMS = [
     id: 'nets', cat: 'nets', name: 'Net lights, 4 × 6 ft, 150 LED, warm white',
     qty: PLAN.std, unit: 'nets', price: +(PLAN.std * NET_SIZES.std.price).toFixed(2), each: NET_SIZES.std.price,
     specs: [...planLines('std'),
-      'One net per small shrub: it covers the front, top and sides of a 2–4 ft shrub; tuck the extra underneath'],
+      'Counts come from draping real-size nets over each shrub in the 3D model and checking they cover at least 95% of its street-facing half'],
     look: ['Green wire (disappears into the foliage)', 'Steady warm white (about 2700–3000 K), not flashing', 'Outdoor-rated, end-to-end connectable',
       'Label must allow at least 3 sets end to end'],
     link: amazon('4x6 ft net lights 150 LED warm white green wire outdoor connectable'),
@@ -110,7 +203,7 @@ export const ITEMS = [
     id: 'nets-big', cat: 'nets', name: 'Net lights, 9.8 × 6.6 ft, 200 LED, warm white',
     qty: PLAN.big, unit: 'nets', price: +(PLAN.big * NET_SIZES.big.price).toFixed(2), each: NET_SIZES.big.price,
     specs: [...planLines('big'),
-      'For the big shrubs: one large net replaces 2–3 small ones, with fewer seams and fewer plugs',
+      'For the big shrubs: one large net replaces 2–5 small ones, with fewer seams and fewer plugs',
       `Left bed ${bedCount('left')} nets, right bed ${bedCount('right')} nets`],
     look: ['Same warm white as the 4 × 6 ft nets so the beds match (check the colour temperature)', 'Green wire',
       'Outdoor-rated (IP44 or better); most use a small low-voltage adapter', 'Price is an estimate: listings run about $18–26'],
@@ -240,7 +333,7 @@ export const COMPONENTS = {
   'Controller': { about: 'WLED controller and power adapter, included with the roof kit. Mount it sheltered and reachable above the outlet.', items: ['roof-kit'] },
   'Unlit': { about: 'Unlit Gen 2 cable linking the runs: controller → A1 (2–4 ft), A1 → A2 (2–4 ft), A2 → A3 drop (9–12 ft), controller → B (6–10 ft). 19–30 ft in total.', items: ['ext-cables'] },
   'Shrub cords': { about: 'Two cords from the door outlet to the left and right beds, through splitters, switched by a dusk-to-dawn timer.', items: ['cords', 'splitters', 'timer', 'zipties', 'protectors'] },
-  'Shrub net': { about: `Warm-white nets on the street-facing shrubs, sized shrub by shrub: ${PLAN.std} of the 4 × 6 ft size on the small shrubs and ${PLAN.big} of the 9.8 × 6.6 ft size on the three big ones. The shopping list has a calculator to redo the count from your own measurements.`, items: ['nets', 'nets-big'] },
+  'Shrub net': { about: `Warm-white nets on the street-facing shrubs, sized shrub by shrub: ${PLAN.std} of the 4 × 6 ft size on the small shrubs and ${PLAN.big} of the 9.8 × 6.6 ft size on the biggest ones. Each shrub has its own entry in the 3D model showing its nets draped at real size. The shopping list has a calculator to redo the count from your own measurements.`, items: ['nets', 'nets-big'] },
   'Wreath': { about: 'Prelit wreath on the front door with red velvet bows.', items: ['wreath', 'bows', 'hooks', 'batteries'] },
   'Door garland': { about: 'Prelit evergreen garland around the front door.', items: ['garland', 'hooks', 'batteries'] },
   'Window candles': { about: 'Battery candles in the three lower front windows and the bay window.', items: ['candles', 'batteries'] },
@@ -282,7 +375,7 @@ export const BUY = {
   },
   'nets-big': {
     pick: { title: 'Dazzle Bright 200 LED net lights, 9.8 × 6.6 ft, green wire, connectable, warm white', url: 'https://www.amazon.com/Dazzle-Bright-Christmas-Connectable-Decorations/dp/B0B977C6WK',
-            why: 'The large size on green wire in warm white, connectable. One covers the camellia or the spreading shrub; two cover the tall bush.' },
+            why: 'The large size on green wire in warm white, connectable. One covers the camellia; two cover the tall bush.' },
     alts: [{ title: 'JMEXSUSS 200 LED net lights, 9.8 × 6.6 ft, warm white, plug-in, IP44', url: 'https://www.amazon.com/JMEXSUSS-Lights-Outdoor-Waterproof-Bushes/dp/B08ZJBTSV3' },
            { title: 'YuuSsea warm white LED net light, green PVC wire, 9.8 × 6.6 ft', url: 'https://www.amazon.com/YuuSsea-9-8x6-6-Outdoor-Efficient-Christmas/dp/B0FRRBYVWP' },
            { title: '2-pack green wire net lights, 9.8 × 6.6 ft, 200 LED, warm white, with remote', url: 'https://www.amazon.com/Outdoor-Christmas-Twinkle-Festivals-Backdrops/dp/B09HMRJ6SJ' }],

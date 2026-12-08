@@ -6,7 +6,8 @@ It renders the lighting plan from the project report photorealistically (bloom, 
 
 - **Roof lighting:** A1 entrance roof, A2 bay-window roof and A3 upper-left eave (Output 1); B main gable + returns (Output 2)
 - **Power:** GFCI outlet (door side wall, 1 ft high), controller, unlit Gen 2 extensions with flow arrows, and the shrub extension cords + timer
-- **Seasonal decor:** shrub net lights, wreath and bows, door garland, window candles and solar lanterns
+- **Shrub nets, one per shrub:** each net drawn at its real size and bulb grid, draped over its shrub, with its coverage checked (red dots mark gaps)
+- **Seasonal decor:** wreath and bows, door garland, window candles and solar lanterns
 
 ## Pages
 

@@ -75,6 +75,9 @@ td.go a{white-space:nowrap;font-weight:600;font-size:14px}
 #shrubTbl small{color:var(--mute)}
 #shrubTbl td.pk{font-weight:800;color:var(--green)}
 #shrubTbl tr.offr td{opacity:.5}
+.fit{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:13px}
+.fit.ok{background:light-dark(#dff3ea,#173a2d);color:var(--green)}
+.fit.gap{background:light-dark(#fde3e6,#3d1a20);color:var(--red)}
 #shrubTbl input[type=checkbox]{width:20px;height:20px;accent-color:var(--green)}
 .calcsum{margin:12px 0 6px}
 .calcbtns button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
@@ -104,7 +107,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
       <button id="copy" type="button">Copy list</button>
       <button id="reset" type="button">Clear ticks</button>
     </div>
-    <h1 id="title">Shopping list: $664.45 in materials</h1>
+    <h1 id="title">Shopping list: $657.23 in materials</h1>
     <p class="lede">Everything to buy for the 2026 outdoor lighting plan: the permanent roof lights, shrub nets, entrance decor and the power accessories. Tick items off as you buy them; ticks stay in this browser.</p>
     <div class="figs" id="figs"></div>
   </div>
@@ -117,7 +120,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
     <div class="keys" id="keys"></div>
 
     <div class="meter" aria-live="polite">
-      <b id="boughtTxt">Bought $0.00 of $664.45</b>
+      <b id="boughtTxt">Bought $0.00 of $657.23</b>
       <div class="bar"><i id="boughtBar"></i></div>
       <span id="leftTxt"></span>
     </div>
@@ -130,12 +133,14 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
       <div class="tw"><table id="shrubTbl"></table></div>
       <p class="calcsum" id="calcSum"></p>
       <div class="calcbtns"><button type="button" id="shrubReset">Reset to photo estimates</button></div>
-      <details class="how"><summary>How the count is worked out</summary>
+      <details class="how"><summary>How the fit is worked out</summary>
         <ul class="notes">
-          <li>Each shrub is treated as a rounded (ellipsoid) shape. The nets cover its street-facing half: round the front from the ground on one side to the ground on the other, and from the ground up over the top. The bottom 10% by the mulch is left bare.</li>
-          <li>Nets needed = that area × 1.15 for overlaps and gathering on the curve ÷ the area of one net, rounded up. If one net can't span the shrub across and up (allowing a 10% stretch), it needs at least two.</li>
-          <li>Auto picks the cheaper size; on a tie, the 4 × 6 ft net. One 9.8 × 6.6 ft net (about $22, an estimate) replaces 2–3 small ones on the big shrubs.</li>
-          <li>A 4 × 6 ft net covers one 2–4 ft shrub with room to spare. Two shrubs that touch still need a net each: the front arc of a pair is wider than one net.</li>
+          <li>Each shrub is a rounded (ellipsoid) shape, sunk a little into the mulch, the same shape the 3D model draws.</li>
+          <li>Each net is laid at its real size with its real bulb grid (4 × 6 ft: 10 × 15 bulbs; 9.8 × 6.6 ft: 12 × 17). Its bottom edge sits on the ground at the front and its threads run up the front and round the sides by arc length, so a net that is too short stops short, one that is too narrow leaves the sides bare, and near the top the extra width gathers and laps round the back.</li>
+          <li>Several nets go side by side or in rows with a 3 in overlap; every arrangement and both orientations are tried and the best one is kept.</li>
+          <li>Covers = share of the shrub's street-facing half (above the bottom 10%) that lies within one mesh cell of a bulb, checked every 2.4 in. "Fewest that fit" is the fewest nets reaching 95%.</li>
+          <li>Auto picks the cheaper size that fits. The 9.8 × 6.6 ft price (about $22) is an estimate.</li>
+          <li>The 3D model draws exactly these nets on each shrub; with Plan highlights on, red dots mark the gaps. Measurements you type here also reshape the model's shrubs in this browser.</li>
         </ul>
       </details>
     </section>
@@ -158,7 +163,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
       <h2>Before you order</h2>
       <ul class="notes">
         <li>Prices are planning estimates from the project report (5 Dec 2026). Tax, reindeer, optional decor, outlet upgrades and any extra tracks are excluded.</li>
-        <li>Order the roof kit first and ask the installer to confirm any proprietary Gen 2 extensions before the install date. Without the extension allowance, materials are $629.45.</li>
+        <li>Order the roof kit first and ask the installer to confirm any proprietary Gen 2 extensions before the install date. Without the extension allowance, materials are $622.23.</li>
         <li>Labour for the roofline install is estimated at $400–700 and is not a confirmed quote. Hire an insured, experienced installer; the roof is 12:12 (45°).</li>
         <li>Use outdoor-rated accessories and keep every electrical connection off the ground. Solar lanterns need enough daylight on the walk.</li>
         <li>Shop links open an Amazon search for an item that matches the spec; check the listing against the "What to buy" notes.</li>
@@ -229,31 +234,38 @@ import { CATEGORIES, ITEMS, OPTIONAL, LABOR, POWER_LOAD, loadTotals, money, tota
     const state = SHRUBS.map(sh => ({ ...sh, ...(saved[sh.id] || {}) }));
     const f1 = n => (+n).toFixed(1).replace(/\.0$/, '');
     const planned = ITEMS.filter(i => i.cat === 'nets');
+    const pc = v => Math.floor(v * 100) + '%';
     const draw = () => {
-      $('shrubTbl').innerHTML = '<tr><th>Net it</th><th>Shrub</th><th class="n">W</th><th class="n">D</th><th class="n">H</th><th class="n">Front area</th><th class="n">4×6 nets</th><th class="n">9.8×6.6 nets</th><th>Size</th><th class="n">Cost</th></tr>' +
+      $('shrubTbl').innerHTML = '<tr><th>Net it</th><th>Shrub</th><th class="n">W</th><th class="n">D</th><th class="n">H</th><th class="n">To cover</th><th class="n">4×6 fit</th><th class="n">9.8×6.6 fit</th><th>Size</th><th>Nets</th><th class="n">Covers</th><th class="n">Cost</th></tr>' +
         state.map((sh, k) => {
-          const c = netCalc(sh), size = sh.size && sh.size !== 'auto' ? sh.size : c.pick, on = !sh.off;
+          const on = !sh.off, c = netCalc(sh, { size: sh.size, n: sh.n }), u = c.use;
           const num = f => `<td class="n"><input type="number" min="0.5" max="20" step="0.1" data-k="${k}" data-f="${f}" value="${f1(sh[f])}" aria-label="${esc(sh.name)} ${f}"></td>`;
+          const opt = (list, cur) => list.map(([v, t]) => `<option value="${v}" ${String(cur || 'auto') === String(v) ? 'selected' : ''}>${t}</option>`).join('');
+          const ok = u.cov >= 0.95;
           return `<tr class="${on ? '' : 'offr'}"><td class="ck"><input type="checkbox" data-k="${k}" data-f="on" ${on ? 'checked' : ''} aria-label="Net ${esc(sh.name)}"></td>
             <td>${esc(sh.name)}<br><small>${sh.bed} bed</small></td>${num('w')}${num('d')}${num('h')}
-            <td class="n">${c.area.toFixed(0)} sq ft</td>
-            <td class="n${size === 'std' ? ' pk' : ''}">${c.std}</td><td class="n${size === 'big' ? ' pk' : ''}">${c.big}</td>
-            <td><select data-k="${k}" data-f="size" aria-label="Net size for ${esc(sh.name)}">${[['auto', `Auto (${NET_SIZES[c.pick].short})`], ['std', '4 × 6 ft'], ['big', '9.8 × 6.6 ft']]
-              .map(([v, t]) => `<option value="${v}" ${(sh.size || 'auto') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
-            <td class="n">${on ? money(c[size] * NET_SIZES[size].price) : '–'}</td></tr>`;
+            <td class="n">${u.area.toFixed(0)} sq ft</td>
+            <td class="n${c.size === 'std' ? ' pk' : ''}">${c.std.n} <small>(${pc(c.std.cov)})</small></td>
+            <td class="n${c.size === 'big' ? ' pk' : ''}">${c.big.n} <small>(${pc(c.big.cov)})</small></td>
+            <td><select data-k="${k}" data-f="size" aria-label="Net size for ${esc(sh.name)}">${opt([['auto', `Auto (${NET_SIZES[c.pick].short})`], ['std', '4 × 6 ft'], ['big', '9.8 × 6.6 ft']], sh.size)}</select></td>
+            <td><select data-k="${k}" data-f="n" aria-label="Number of nets for ${esc(sh.name)}">${opt([['auto', 'Fewest that fit'], ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, String(n)])], sh.n)}</select></td>
+            <td class="n"><span class="fit ${ok ? 'ok' : 'gap'}">${pc(u.cov)}</span></td>
+            <td class="n">${on ? money(u.n * NET_SIZES[c.size].price) : '–'}</td></tr>`;
         }).join('');
-      const P = netPlan(state, Object.fromEntries(state.map(s => [s.id, s.size || 'auto'])));
+      const P = netPlan(state, Object.fromEntries(state.map(s => [s.id, { size: s.size, n: s.n }])));
       const was = planned.reduce((t, i) => t + i.price, 0);
       const pStd = planned.find(i => i.id === 'nets')?.qty, pBig = planned.find(i => i.id === 'nets-big')?.qty;
-      const same = P.std === pStd && P.big === pBig;
+      const same = P.std === pStd && P.big === pBig, short = P.rows.filter(r => r.cov < 0.95);
       $('calcSum').innerHTML = `<b>${P.std} × 4 × 6 ft + ${P.big} × 9.8 × 6.6 ft = ${money(P.cost)}</b> ` +
-        (same ? '· matches the shopping list above.' : `· the shopping list above uses the photo estimates (${pStd} + ${pBig}, ${money(was)}): buy what this line says.`);
+        (same ? '· matches the shopping list above.' : `· the shopping list above uses the photo estimates (${pStd} + ${pBig}, ${money(was)}): buy what this line says.`) +
+        (short.length ? ` <span class="fit gap">${short.length} shrub${short.length > 1 ? 's' : ''} under 95% covered</span>` : '');
     };
-    const save = () => localStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(state.map(s => [s.id, { w: s.w, d: s.d, h: s.h, off: s.off, size: s.size }]))));
+    const save = () => localStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(state.map(s => [s.id, { w: s.w, d: s.d, h: s.h, off: s.off, size: s.size, n: s.n }]))));
     $('shrubTbl').addEventListener('change', e => {
       const t = e.target, sh = state[t.dataset.k]; if (!sh) return;
       if (t.dataset.f === 'on') sh.off = !t.checked;
       else if (t.dataset.f === 'size') sh.size = t.value;
+      else if (t.dataset.f === 'n') sh.n = t.value === 'auto' ? undefined : +t.value;
       else { const v = parseFloat(t.value); if (v > 0) sh[t.dataset.f] = v; }
       save(); draw();
     });
