@@ -11,7 +11,7 @@ It renders the lighting plan from the project report photorealistically (bloom, 
 ## Pages
 
 - `index.html` — the 3D model: https://nacpatil.github.io/home-3d-model/
-- `inventory.html` — the shopping list with specs, quantities, estimated costs, buy links, tick-off progress and the load on the door outlet: https://nacpatil.github.io/home-3d-model/inventory.html
+- `inventory.html` — the shopping list with specs, quantities, estimated costs, buy links, tick-off progress, a shrub net calculator (type in your own shrub sizes) and the load on the door outlet: https://nacpatil.github.io/home-3d-model/inventory.html
 - `amazon.html` — the Amazon buy list: one recommended listing per item plus alternatives: https://nacpatil.github.io/home-3d-model/amazon.html
 - `inventory.js` — the shared inventory data and Amazon picks all pages read (edit quantities, prices and links here)
 

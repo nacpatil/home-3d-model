@@ -11,6 +11,63 @@ export const CATEGORIES = [
   { id: 'power', name: 'Seasonal power accessories', note: 'For the shrub nets and decor. Keep every connection off the ground.' },
 ];
 
+// ---- Shrub net sizing ----
+// Shrub sizes in feet, measured off the street photo against the 39 ft house front (about ±15%).
+// w = side to side, d = front to back, h = ground to top. x, z place the shrub in the 3D model.
+export const SHRUBS = [
+  { id: 'tall', name: 'Tall bush left of the bay', bed: 'left', w: 7.3, d: 6.5, h: 9.0, x: -3.5, z: -3.5 },
+  { id: 'box1', name: 'Boxwood 1 under the bay', bed: 'left', w: 2.4, d: 2.3, h: 2.5, x: 2.2, z: -4.6 },
+  { id: 'box2', name: 'Boxwood 2 under the bay', bed: 'left', w: 2.6, d: 2.4, h: 2.5, x: 4.9, z: -4.6 },
+  { id: 'box3', name: 'Boxwood 3 under the bay', bed: 'left', w: 2.3, d: 2.3, h: 2.4, x: 7.6, z: -4.6 },
+  { id: 'box4', name: 'Boxwood 4 under the bay', bed: 'left', w: 2.5, d: 2.3, h: 2.5, x: 10.3, z: -4.6 },
+  { id: 'r1', name: 'Rounded shrub right of the door', bed: 'right', w: 3.6, d: 3.3, h: 3.0, x: 20.3, z: 3 },
+  { id: 'r2', name: 'Rounded shrub, middle', bed: 'right', w: 2.8, d: 2.7, h: 2.7, x: 23.6, z: 3.2 },
+  { id: 'r3', name: 'Rounded shrub before the maple', bed: 'right', w: 2.7, d: 2.6, h: 2.5, x: 26.1, z: 3.2 },
+  { id: 'r4', name: 'Shrub right of the maple (not in the report)', bed: 'right', w: 3.3, d: 3.0, h: 2.9, x: 34.4, z: 3.2, off: true },
+  { id: 'spread', name: 'Large spreading shrub', bed: 'right', w: 4.5, d: 3.8, h: 3.4, x: 37.6, z: 3.4 },
+  { id: 'camellia', name: 'Outer corner camellia (pink)', bed: 'right', w: 5.3, d: 4.6, h: 5.9, x: 42, z: 1.5 },
+];
+// Price of the 9.8 × 6.6 ft net is an estimate (listings vary, about $18–26).
+export const NET_SIZES = {
+  std: { id: 'std', item: 'nets', name: '4 × 6 ft, 150 LED', short: '4×6', a: 4, b: 6, price: 14.78, watts: [7, 12] },
+  big: { id: 'big', item: 'nets-big', name: '9.8 × 6.6 ft, 200 LED', short: '9.8×6.6', a: 6.6, b: 9.8, price: 22, watts: [4, 10] },
+};
+export const NET_METHOD = {
+  overlap: 1.15,   // nets overlap at seams and gather on curves
+  skirt: .9,       // the bottom ~10% near the mulch is left bare
+  stretch: 1.1,    // a net can be pulled about 10% past its size
+};
+// Treat a shrub as an ellipsoid. Cover its street-facing half: from the ground on one side, round the front to the ground
+// on the other side ("across"), and from the ground at the front up to the top ("up").
+const ellipseHalf = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))) / 2;
+const ellipsoidArea = (a, b, c, p = 1.6075) => 4 * Math.PI * (((a * b) ** p + (a * c) ** p + (b * c) ** p) / 3) ** (1 / p);
+export function netCalc(sh) {
+  const M = NET_METHOD;
+  const area = ellipsoidArea(sh.w / 2, sh.d / 2, sh.h / 2) / 2 * M.skirt;
+  const across = ellipseHalf(sh.w / 2, sh.d / 2), up = ellipseHalf(sh.h / 2, sh.d / 2) * .85;
+  const count = n => {
+    const one = (across <= n.a * M.stretch && up <= n.b * M.stretch) || (across <= n.b * M.stretch && up <= n.a * M.stretch);
+    return Math.max(Math.ceil(area * M.overlap / (n.a * n.b)), one ? 1 : 2);
+  };
+  const std = count(NET_SIZES.std), big = count(NET_SIZES.big);
+  // Cheapest wins; on a tie the smaller net (less excess to tuck away).
+  const pick = big * NET_SIZES.big.price < std * NET_SIZES.std.price ? 'big' : 'std';
+  return { area, across, up, std, big, pick };
+}
+export function netPlan(shrubs = SHRUBS, choice = {}) {
+  const rows = shrubs.filter(s => !s.off).map(s => {
+    const c = netCalc(s), size = choice[s.id] && choice[s.id] !== 'auto' ? choice[s.id] : c.pick;
+    return { ...s, calc: c, size, n: c[size], cost: c[size] * NET_SIZES[size].price };
+  });
+  const qty = k => rows.filter(r => r.size === k).reduce((t, r) => t + r.n, 0);
+  return { rows, std: qty('std'), big: qty('big'), cost: rows.reduce((t, r) => t + r.cost, 0) };
+}
+const ft1 = n => n.toFixed(1).replace(/\.0$/, '');
+const PLAN = netPlan();
+const planLines = size => PLAN.rows.filter(r => r.size === size)
+  .map(r => `${r.name} (${ft1(r.w)} × ${ft1(r.h)} ft): ${r.n} net${r.n > 1 ? 's' : ''}`);
+const bedCount = bed => PLAN.rows.filter(r => r.bed === bed).reduce((t, r) => t + r.n, 0);
+
 export const ITEMS = [
   {
     id: 'roof-kit', cat: 'roof', name: 'ASAHOM Permanent Outdoor Lights Pro Gen 2, black, 100 ft',
@@ -41,16 +98,24 @@ export const ITEMS = [
   },
   {
     id: 'nets', cat: 'nets', name: 'Net lights, 4 × 6 ft, 150 LED, warm white',
-    qty: 12, unit: 'nets', price: 177.36, each: 14.78,
-    specs: ['Tall bush left of the bay (~6.5 × 8.5 ft): 4 nets', 'Four small boxwoods under the bay: 2 nets, one draped over each pair',
-      'Three rounded shrubs right of the entrance: 3 nets, one wrapped round each', 'Large spreading shrub: 1 net',
-      'Outer corner shrub, the camellia (~5 × 6 ft): 2 nets',
-      'Rule of thumb: nets ≈ 1.6 × width × height ÷ 24 (one net covers ~24 sq ft of the street-facing half)',
-      'Left bed 6 nets, right bed 6 nets: each cord → 3-way splitter → chains of 2 nets'],
-    look: ['Green wire (disappears into the foliage)', 'Steady warm white, not flashing', 'Outdoor-rated, end-to-end connectable',
-      'Label must allow at least 2 sets end to end', 'Measure the two big shrubs first: if the tall bush is under ~6 × 7 ft, 3 nets is enough there'],
+    qty: PLAN.std, unit: 'nets', price: +(PLAN.std * NET_SIZES.std.price).toFixed(2), each: NET_SIZES.std.price,
+    specs: [...planLines('std'),
+      'One net per small shrub: it covers the front, top and sides of a 2–4 ft shrub; tuck the extra underneath'],
+    look: ['Green wire (disappears into the foliage)', 'Steady warm white (about 2700–3000 K), not flashing', 'Outdoor-rated, end-to-end connectable',
+      'Label must allow at least 3 sets end to end'],
     link: amazon('4x6 ft net lights 150 LED warm white green wire outdoor connectable'),
     linkText: 'Find net lights',
+  },
+  {
+    id: 'nets-big', cat: 'nets', name: 'Net lights, 9.8 × 6.6 ft, 200 LED, warm white',
+    qty: PLAN.big, unit: 'nets', price: +(PLAN.big * NET_SIZES.big.price).toFixed(2), each: NET_SIZES.big.price,
+    specs: [...planLines('big'),
+      'For the big shrubs: one large net replaces 2–3 small ones, with fewer seams and fewer plugs',
+      `Left bed ${bedCount('left')} nets, right bed ${bedCount('right')} nets`],
+    look: ['Same warm white as the 4 × 6 ft nets so the beds match (check the colour temperature)', 'Green wire',
+      'Outdoor-rated (IP44 or better); most use a small low-voltage adapter', 'Price is an estimate: listings run about $18–26'],
+    link: amazon('9.8 x 6.6 ft net lights 200 LED warm white green wire outdoor'),
+    linkText: 'Find large net lights',
   },
   {
     id: 'garland', cat: 'entry', name: '9 ft prelit evergreen garland', qty: 2, unit: 'garlands', price: 31,
@@ -151,14 +216,14 @@ export const LABOR = [400, 700];
 export const POWER_LOAD = {
   rows: [
     { name: 'Roof kit controller (A1–A3 + B, 100 ft, 72 LEDs)', typ: 40, max: 100, note: 'max = everything full-brightness white' },
-    { name: 'Shrub nets, 12 × 150-LED mini nets', typ: 85, max: 145, note: '≈ 7–12 W each' },
+    { name: `Shrub nets, ${PLAN.std} × 4 × 6 ft + ${PLAN.big} × 9.8 × 6.6 ft`, typ: PLAN.std * NET_SIZES.std.watts[0] + PLAN.big * NET_SIZES.big.watts[0],
+      max: PLAN.std * NET_SIZES.std.watts[1] + PLAN.big * NET_SIZES.big.watts[1], note: '≈ 4–12 W each' },
     { name: 'Timer, cords, splitters', typ: 1, max: 1 },
     { name: 'Candles, wreath, garland, lanterns', typ: 0, max: 0, note: 'battery or solar' },
   ],
   volts: 120, breakerA: 15, continuous: .8,
   notes: [
-    'Typical ≈ 126 W (1.1 A), worst case ≈ 246 W (2.0 A): about 10–17% of the 12 A a 15 A circuit can carry continuously.',
-    'The shrub nets cost about $3 in electricity for the season (≈ 85 W × 6 h × 5 weeks ≈ 18 kWh).',
+    'The shrub nets cost about $2 in electricity for the season (≈ 65 W × 6 h × 5 weeks ≈ 14 kWh).',
     'The likelier trip is the GFCI itself on a wet connection: keep plugs off the ground, in covers, and use an in-use (bubble) cover on the outlet.',
     'The door outlet may share a circuit with the porch light or a room inside: a heater or vacuum on that circuit is what would trip the breaker, not the lights.',
     '16-gauge outdoor cords are rated 13 A and the timer about 15 A, far above 2 A.',
@@ -175,7 +240,7 @@ export const COMPONENTS = {
   'Controller': { about: 'WLED controller and power adapter, included with the roof kit. Mount it sheltered and reachable above the outlet.', items: ['roof-kit'] },
   'Unlit': { about: 'Unlit Gen 2 cable linking the runs: controller → A1 (2–4 ft), A1 → A2 (2–4 ft), A2 → A3 drop (9–12 ft), controller → B (6–10 ft). 19–30 ft in total.', items: ['ext-cables'] },
   'Shrub cords': { about: 'Two cords from the door outlet to the left and right beds, through splitters, switched by a dusk-to-dawn timer.', items: ['cords', 'splitters', 'timer', 'zipties', 'protectors'] },
-  'Shrub net': { about: 'Twelve warm-white 4 × 6 ft nets on the street-facing shrubs, sized per shrub: 4 on the tall bush, 2 on the camellia, 1 on each of the others (2 shared by the four boxwoods). Six per side, so each cord carries 6.', items: ['nets'] },
+  'Shrub net': { about: `Warm-white nets on the street-facing shrubs, sized shrub by shrub: ${PLAN.std} of the 4 × 6 ft size on the small shrubs and ${PLAN.big} of the 9.8 × 6.6 ft size on the three big ones. The shopping list has a calculator to redo the count from your own measurements.`, items: ['nets', 'nets-big'] },
   'Wreath': { about: 'Prelit wreath on the front door with red velvet bows.', items: ['wreath', 'bows', 'hooks', 'batteries'] },
   'Door garland': { about: 'Prelit evergreen garland around the front door.', items: ['garland', 'hooks', 'batteries'] },
   'Window candles': { about: 'Battery candles in the three lower front windows and the bay window.', items: ['candles', 'batteries'] },
@@ -211,9 +276,16 @@ export const BUY = {
   },
   'nets': {
     pick: { title: 'Philips 150 LED warm white faceted mini net lights, green wire, 6 × 4 ft', url: 'https://www.amazon.com/PHILIPS-Warm-White-Faceted-Lights/dp/B086VSRXZG',
-            why: 'Matches the spec: 150 warm-white (2700 K) LEDs on green wire, UL listed for outdoor use, end-to-end connectable. Buy 10.' },
+            why: 'Matches the spec: 150 warm-white (2700 K) LEDs on green wire, UL listed for outdoor use, end-to-end connectable. Buy one per small shrub.' },
     alts: [{ title: 'Northlight LED wide-angle net lights, 4 × 6 ft, warm white, green wire', url: 'https://www.amazon.com/Warm-White-Angle-Christmas-Lights/dp/B073V6JDL3' },
            { title: 'LAMPHOME 150 LED net lights, 6 × 4 ft, warm white, connectable', url: 'https://www.amazon.com/LAMPHOME-Christmas-Outdoor-Decorations-Connectable/dp/B09XK83GDT' }],
+  },
+  'nets-big': {
+    pick: { title: 'Dazzle Bright 200 LED net lights, 9.8 × 6.6 ft, green wire, connectable, warm white', url: 'https://www.amazon.com/Dazzle-Bright-Christmas-Connectable-Decorations/dp/B0B977C6WK',
+            why: 'The large size on green wire in warm white, connectable. One covers the camellia or the spreading shrub; two cover the tall bush.' },
+    alts: [{ title: 'JMEXSUSS 200 LED net lights, 9.8 × 6.6 ft, warm white, plug-in, IP44', url: 'https://www.amazon.com/JMEXSUSS-Lights-Outdoor-Waterproof-Bushes/dp/B08ZJBTSV3' },
+           { title: 'YuuSsea warm white LED net light, green PVC wire, 9.8 × 6.6 ft', url: 'https://www.amazon.com/YuuSsea-9-8x6-6-Outdoor-Efficient-Christmas/dp/B0FRRBYVWP' },
+           { title: '2-pack green wire net lights, 9.8 × 6.6 ft, 200 LED, warm white, with remote', url: 'https://www.amazon.com/Outdoor-Christmas-Twinkle-Festivals-Backdrops/dp/B09HMRJ6SJ' }],
   },
   'garland': {
     pick: { title: '2-pack 9 ft prelit Christmas garland, battery operated with timer', url: 'https://www.amazon.com/Christmas-Garland-Outdoor-Operated-Fireplace/dp/B0HMK5CZ9T',
