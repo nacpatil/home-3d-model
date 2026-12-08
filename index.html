@@ -66,6 +66,20 @@
   #card h2 { margin: 0; font-size: 18px; flex: 1; }
   #card .x { background: #e8e4db; color: #1c2321; border: 0; width: 32px; height: 32px; font-size: 18px; padding: 0; }
   #card .about { margin: 12px 18px 4px; color: #3d4744; }
+  #card .load { margin: 8px 18px 6px; }
+  #card .load h4 { margin: 8px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #5b6562; }
+  #card .load table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #card .load th, #card .load td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #e2ddd3; vertical-align: top; }
+  #card .load .n { text-align: right; white-space: nowrap; }
+  #card .load tr.t td { font-weight: 700; border-bottom: 2px solid #c9c2b4; }
+  #card .load .bar { height: 8px; border-radius: 4px; background: #e2ddd3; margin: 8px 0 2px; overflow: hidden; }
+  #card .load .bar i { display: block; height: 100%; background: #2f9e76; }
+  #card .load ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #3d4744; }
+  .item.hot { background: rgba(255,255,255,.14); box-shadow: inset 3px 0 0 var(--hot, #fff); }
+  #tip { position: fixed; z-index: 30; pointer-events: none; padding: 5px 10px; border-radius: 6px; background: rgba(18,24,28,.92); color: #fff;
+    font: 600 13px/1.3 system-ui, "Segoe UI", sans-serif; border: 2px solid var(--c, #fff); transform: translate(14px, 14px); white-space: nowrap; display: none; }
+  #tip small { display: block; font-weight: 400; opacity: .75; }
+  body.picking canvas { cursor: pointer; }
   .buy { margin: 12px 18px; padding: 12px 14px; border: 1px solid #e2ddd3; border-radius: 10px; background: #fff; }
   .buy h3 { margin: 0 0 2px; font-size: 15px; }
   .buy .meta { font-size: 13px; color: #5b6562; margin-bottom: 6px; }
@@ -135,10 +149,11 @@
   <details id="legendBox" open>
     <summary>Components: tap Specs for what to buy</summary>
     <div id="legend"></div>
-    <p class="foot">Hover a row to isolate it; untick to hide. Dashed = unlit cable. Lengths from the report; model lengths are approximate.</p>
+    <p class="foot">Hover a row, or point at an item on the house, to isolate it; click an item for its specs; untick to hide. Dashed = unlit cable. Lengths from the report; model lengths are approximate.</p>
   </details>
 </div>
 <button id="show">Show panel</button>
+<div id="tip"></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div id="card"></div></div>
 <div id="hint">Drag to orbit &middot; right-drag to pan &middot; scroll to zoom</div>
 
@@ -150,7 +165,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ITEMS, componentInfo, money } from './inventory.js';
+import { ITEMS, componentInfo, money, POWER_LOAD, loadTotals } from './inventory.js';
 
 /* Coordinates (feet): x = left→right as seen from the street (house spans 0..39),
    y = up, z = toward the street. The garage-wing gable wall is the plane z = 0;
@@ -747,7 +762,7 @@ const CTRL = [17.72, 7.5, -8.5];
 
 // ---- Seasonal decor ----
 {
-  const c = comp('Seasonal decor', 'Shrub net lights', '10 nets, 4 × 6 ft warm white', 0xb388ff);
+  const c = comp('Seasonal decor', 'Shrub net lights', '12 nets, 4 × 6 ft warm white', 0xb388ff);
   const wire = new THREE.MeshBasicMaterial({ color: 0xb388ff, wireframe: true });
   const spots = [];
   netted.forEach(s => {
@@ -974,7 +989,7 @@ function updateLights(t) {
 let hlOn = true, focus = null;
 function refresh() {
   // Hovering a legend row always shows that component's highlight, even with plan highlights off.
-  COMPONENTS.forEach(c => { c.g.visible = c.on || focus === c; c.hl.visible = focus ? focus === c : hlOn; });
+  COMPONENTS.forEach(c => { c.g.visible = c.on || focus === c; c.hl.visible = focus ? focus === c : hlOn; if (c !== focus) c.mat.color.setHex(c.color); });
   document.getElementById('hl').classList.toggle('on', hlOn);
 }
 function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementById('legendBox').open = true; }
@@ -996,6 +1011,7 @@ function setHighlights(on) { hlOn = on; refresh(); if (on) document.getElementBy
     row.querySelector('small').textContent = c.detail + (c.len ? ` · ${ft(c.len)}` : '');
     row.querySelector('input').onchange = e => { c.on = e.target.checked; refresh(); };
     row.querySelector('.spec').onclick = e => { e.preventDefault(); e.stopPropagation(); openSpecs(c, hex); };
+    c.row = row;
     row.onmouseenter = () => { focus = c; refresh(); };
     row.onmouseleave = () => { focus = null; refresh(); };
     row.addEventListener('focusin', () => { focus = c; refresh(); });
@@ -1016,6 +1032,7 @@ function openSpecs(c, hex) {
   const h = el('h2', null, c.name.replace(/\s+/g, ' ')); h.id = 'mtitle';
   const x = el('button', 'x', '×'); x.setAttribute('aria-label', 'Close'); x.onclick = closeSpecs;
   head.append(sw, h, x); card.append(head, el('p', 'about', info.about));
+  if (info.load) card.append(loadBox());
   info.items.map(id => ITEMS.find(i => i.id === id)).filter(Boolean).forEach(it => {
     const b = el('div', 'buy'), t = el('h3', null, it.name);
     if (it.conditional) t.append(el('span', 'cond', 'only if needed'));
@@ -1031,6 +1048,21 @@ function openSpecs(c, hex) {
   });
   card.append(el('footer', null, 'Prices are planning estimates from the project report (Dec 2026); links search Amazon. Verify specs and compatibility before buying.'));
   modal.classList.add('open'); x.focus();
+}
+function loadBox() {
+  const L = POWER_LOAD, T = loadTotals(), box = el('div', 'load');
+  box.append(el('h4', null, 'Load on this outlet'));
+  const tb = el('table'), hr = el('tr');
+  [['Item'], ['Typical', 'n'], ['Worst case', 'n']].forEach(([t, k]) => hr.append(el('th', k, t))); tb.append(hr);
+  const row = (a, b, c, cls) => { const tr = el('tr', cls); tr.append(el('td', null, a), el('td', 'n', b), el('td', 'n', c)); tb.append(tr); };
+  L.rows.forEach(r => row(r.name + (r.note ? ` (${r.note})` : ''), r.typ + ' W', r.max + ' W'));
+  row('Total', `${T.typ} W · ${T.typA.toFixed(1)} A`, `${T.max} W · ${T.maxA.toFixed(1)} A`, 't');
+  row(`Safe continuous limit (${L.breakerA} A circuit, 80%)`, `${T.limit} W · ${T.limitA} A`, '');
+  box.append(tb);
+  const bar = el('div', 'bar'), i = el('i'); i.style.width = (T.pctMax * 100).toFixed(1) + '%'; bar.append(i);
+  box.append(bar, el('small', null, `Worst case uses ${Math.round(T.pctMax * 100)}% of what the circuit can carry continuously.`));
+  const ul = el('ul'); L.notes.forEach(n => ul.append(el('li', null, n))); box.append(ul);
+  return box;
 }
 function closeSpecs() { modal.classList.remove('open'); }
 modal.onclick = e => { if (e.target === modal) closeSpecs(); };
@@ -1152,6 +1184,66 @@ addEventListener('keydown', e => {
   if (e.target.closest?.('input, textarea')) return;
   if (e.key === 'm' || e.key === 'M') setMeasuring(!measuring);
   if (e.key === 'Escape' && measuring) { firstPt = null; PREVIEW.clear(); }
+});
+
+/* ---------- hover in 3D: point at a lit item, a shrub or a highlight to isolate it; click for its specs ---------- */
+const OWNER = new Map();                                 // extra hover targets that live outside a component's group
+{
+  const shrubNets = COMPONENTS.find(c => c.name.startsWith('Shrub net'));
+  netted.forEach(s => OWNER.set(s, shrubNets));          // pointing at a netted shrub means its nets
+  const outlet = COMPONENTS.find(c => c.name.startsWith('GFCI'));
+  const proxy = new THREE.Mesh(new THREE.BoxGeometry(.5, .8, .7), new THREE.MeshBasicMaterial({ visible: false }));
+  proxy.position.set(17.7, 1, -8.5); outlet.g.add(proxy); // the outlet box itself is tiny
+  COMPONENTS.forEach(c => c.hex = '#' + new THREE.Color(c.color).getHexString());
+}
+const tip = document.getElementById('tip');
+let hover3d = null, hoverQueued = null;
+function ownerOf(o) {
+  for (let p = o; p; p = p.parent) {
+    if (OWNER.has(p)) return OWNER.get(p);
+    const c = COMPONENTS.find(c => c.g === p); if (c) return c;
+  }
+  return null;
+}
+function hoverTargets() {
+  const out = [];
+  scene.traverseVisible(o => {
+    if (!(o.isMesh || o.isSprite) || o === sky || o === cursorDot) return;
+    for (let p = o; p; p = p.parent) if (p === MEAS || p === PREVIEW || p === DIMS) return;
+    out.push(o);
+  });
+  return out;
+}
+function pickComponent(x, y) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(hoverTargets(), false);
+  // Labels and highlight lines float in front of the house: let them win even when a wall is nearer.
+  const front = hits.find(h => h.object.isSprite || COMPONENTS.some(c => c.hl.visible && ownerOf(h.object) === c && h.object.parent === c.hl));
+  return ownerOf((front || hits[0])?.object);
+}
+function setHover3d(c, x, y) {
+  if (c !== hover3d) {
+    if (hover3d?.row) hover3d.row.classList.remove('hot');
+    hover3d = c; focus = c; refresh();
+    if (c?.row) { c.row.classList.add('hot'); c.row.style.setProperty('--hot', c.hex); c.row.scrollIntoView({ block: 'nearest' }); }
+    document.body.classList.toggle('picking', !!c);
+    if (c) { tip.innerHTML = ''; tip.append(c.name.replace(/\s+/g, ' ')); const s = document.createElement('small'); s.textContent = c.detail + ' · click for specs'; tip.append(s); tip.style.setProperty('--c', c.hex); }
+  }
+  tip.style.display = c ? 'block' : 'none';
+  if (c) { tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+}
+renderer.domElement.addEventListener('pointermove', e => {
+  if (measuring || e.buttons || e.pointerType === 'touch') { if (hover3d) setHover3d(null); return; }
+  if (!hoverQueued) requestAnimationFrame(() => { const [x, y] = hoverQueued; hoverQueued = null; setHover3d(pickComponent(x, y), x, y); });
+  hoverQueued = [e.clientX, e.clientY];
+});
+renderer.domElement.addEventListener('pointerleave', () => { if (hover3d) setHover3d(null); });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;   // a drag orbits instead
+  const c = pickComponent(e.clientX, e.clientY);
+  if (c) { setHover3d(null); openSpecs(c, c.hex); }
 });
 
 const VIEWS = {

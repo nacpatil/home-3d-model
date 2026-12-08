@@ -41,11 +41,14 @@ export const ITEMS = [
   },
   {
     id: 'nets', cat: 'nets', name: 'Net lights, 4 × 6 ft, 150 LED, warm white',
-    qty: 10, unit: 'nets', price: 147.80, each: 14.78,
-    specs: ['Tall 6 ft bush left of the bay: 3 nets', 'Small bushes under the bay window: 2 nets', 'Rounded shrubs right of the entrance: 3 nets',
-      'Large spreading shrub: 1 net', 'Outer corner shrub: 1 net'],
+    qty: 12, unit: 'nets', price: 177.36, each: 14.78,
+    specs: ['Tall bush left of the bay (~6.5 × 8.5 ft): 4 nets', 'Four small boxwoods under the bay: 2 nets, one draped over each pair',
+      'Three rounded shrubs right of the entrance: 3 nets, one wrapped round each', 'Large spreading shrub: 1 net',
+      'Outer corner shrub, the camellia (~5 × 6 ft): 2 nets',
+      'Rule of thumb: nets ≈ 1.6 × width × height ÷ 24 (one net covers ~24 sq ft of the street-facing half)',
+      'Left bed 6 nets, right bed 6 nets: each cord → 3-way splitter → chains of 2 nets'],
     look: ['Green wire (disappears into the foliage)', 'Steady warm white, not flashing', 'Outdoor-rated, end-to-end connectable',
-      'Check how many nets can be linked on one plug'],
+      'Label must allow at least 2 sets end to end', 'Measure the two big shrubs first: if the tall bush is under ~6 × 7 ft, 3 nets is enough there'],
     link: amazon('4x6 ft net lights 150 LED warm white green wire outdoor connectable'),
     linkText: 'Find net lights',
   },
@@ -143,17 +146,36 @@ export const OPTIONAL = [
 
 export const LABOR = [400, 700];
 
+// Load on the front-door GFCI outlet. Watts are typical figures for this class of product, not measured:
+// check the roof kit's adapter label and a net's tag.
+export const POWER_LOAD = {
+  rows: [
+    { name: 'Roof kit controller (A1–A3 + B, 100 ft, 72 LEDs)', typ: 40, max: 100, note: 'max = everything full-brightness white' },
+    { name: 'Shrub nets, 12 × 150-LED mini nets', typ: 85, max: 145, note: '≈ 7–12 W each' },
+    { name: 'Timer, cords, splitters', typ: 1, max: 1 },
+    { name: 'Candles, wreath, garland, lanterns', typ: 0, max: 0, note: 'battery or solar' },
+  ],
+  volts: 120, breakerA: 15, continuous: .8,
+  notes: [
+    'Typical ≈ 126 W (1.1 A), worst case ≈ 246 W (2.0 A): about 10–17% of the 12 A a 15 A circuit can carry continuously.',
+    'The shrub nets cost about $3 in electricity for the season (≈ 85 W × 6 h × 5 weeks ≈ 18 kWh).',
+    'The likelier trip is the GFCI itself on a wet connection: keep plugs off the ground, in covers, and use an in-use (bubble) cover on the outlet.',
+    'The door outlet may share a circuit with the porch light or a room inside: a heater or vacuum on that circuit is what would trip the breaker, not the lights.',
+    '16-gauge outdoor cords are rated 13 A and the timer about 15 A, far above 2 A.',
+  ],
+};
+
 // What each model component is, and which items it needs. Keys match the start of the legend names.
 export const COMPONENTS = {
   'A1': { about: 'Entrance roof run on Output 1, fed from the controller. About 4–5 ft lit.', items: ['roof-kit', 'mount-hw'] },
   'A2': { about: 'Bay-window roof run on Output 1, linked from A1. About 12–14 ft lit.', items: ['roof-kit', 'mount-hw'] },
   'A3': { about: 'Upper-left eave run on Output 1, reached by the unlit drop at the left corner. About 18–20 ft lit.', items: ['roof-kit', 'mount-hw'] },
   'B': { about: 'Main gable and its returns, on Output 2. About 36–40 ft lit, the largest run.', items: ['roof-kit', 'mount-hw'] },
-  'GFCI': { about: 'Existing front-door GFCI outlet, 1 ft up on the side wall right of the door. Powers the roof controller and the seasonal timer. Make sure it has an in-use (bubble) cover.', items: ['timer', 'protectors'] },
+  'GFCI': { load: true, about: 'Existing front-door GFCI outlet, 1 ft up on the side wall right of the door. Powers the roof controller and the seasonal timer. Total load is only about 1–2 A of a 15 A circuit (see the table below). Make sure it has an in-use (bubble) cover.', items: ['timer', 'protectors'] },
   'Controller': { about: 'WLED controller and power adapter, included with the roof kit. Mount it sheltered and reachable above the outlet.', items: ['roof-kit'] },
   'Unlit': { about: 'Unlit Gen 2 cable linking the runs: controller → A1 (2–4 ft), A1 → A2 (2–4 ft), A2 → A3 drop (9–12 ft), controller → B (6–10 ft). 19–30 ft in total.', items: ['ext-cables'] },
   'Shrub cords': { about: 'Two cords from the door outlet to the left and right beds, through splitters, switched by a dusk-to-dawn timer.', items: ['cords', 'splitters', 'timer', 'zipties', 'protectors'] },
-  'Shrub net': { about: 'Ten warm-white nets on the street-facing shrubs.', items: ['nets'] },
+  'Shrub net': { about: 'Twelve warm-white 4 × 6 ft nets on the street-facing shrubs, sized per shrub: 4 on the tall bush, 2 on the camellia, 1 on each of the others (2 shared by the four boxwoods). Six per side, so each cord carries 6.', items: ['nets'] },
   'Wreath': { about: 'Prelit wreath on the front door with red velvet bows.', items: ['wreath', 'bows', 'hooks', 'batteries'] },
   'Door garland': { about: 'Prelit evergreen garland around the front door.', items: ['garland', 'hooks', 'batteries'] },
   'Window candles': { about: 'Battery candles in the three lower front windows and the bay window.', items: ['candles', 'batteries'] },
@@ -161,6 +183,11 @@ export const COMPONENTS = {
 };
 export const componentInfo = name => Object.entries(COMPONENTS).find(([k]) => name.replace(/\s+/g, ' ').startsWith(k + ' ') || name.startsWith(k))?.[1];
 
+export const loadTotals = (L = POWER_LOAD) => {
+  const typ = L.rows.reduce((s, r) => s + r.typ, 0), max = L.rows.reduce((s, r) => s + r.max, 0);
+  const limit = L.volts * L.breakerA * L.continuous;
+  return { typ, max, typA: typ / L.volts, maxA: max / L.volts, limit, limitA: limit / L.volts, pctTyp: typ / limit, pctMax: max / limit };
+};
 export const money = n => '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const total = (list = ITEMS) => list.reduce((s, i) => s + i.price, 0);
 

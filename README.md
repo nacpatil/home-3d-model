@@ -11,7 +11,7 @@ It renders the lighting plan from the project report photorealistically (bloom, 
 ## Pages
 
 - `index.html` — the 3D model: https://nacpatil.github.io/home-3d-model/
-- `inventory.html` — the shopping list with specs, quantities, estimated costs, buy links and tick-off progress: https://nacpatil.github.io/home-3d-model/inventory.html
+- `inventory.html` — the shopping list with specs, quantities, estimated costs, buy links, tick-off progress and the load on the door outlet: https://nacpatil.github.io/home-3d-model/inventory.html
 - `amazon.html` — the Amazon buy list: one recommended listing per item plus alternatives: https://nacpatil.github.io/home-3d-model/amazon.html
 - `inventory.js` — the shared inventory data and Amazon picks all pages read (edit quantities, prices and links here)
 
@@ -30,7 +30,7 @@ Then open http://127.0.0.1:8000/. It loads three.js from unpkg, so it needs an i
 - **Roof light effect:** Festive, Warm white, Classic C9, Candy cane, Rainbow wave, Red-green chase, Twinkle, Icicle, Royal, Red-white-blue, with brightness and speed sliders.
 - **Shrub net lights:** warm white, match the roof effect, multicolour or off.
 - **Measure (M):** click two points to measure (snaps to corners, hold Alt to place freely); **Dimensions** shows the blueprint widths and heights.
-- **Components legend:** hover to isolate, untick to hide, **Specs** opens what the component is and the ideal item to buy. **Plan highlights** shows the colour-coded layout.
+- **Components legend:** hover a row, or point at an item on the house, to isolate it; click an item on the house for its specs; untick to hide, **Specs** opens what the component is and the ideal item to buy. **Plan highlights** shows the colour-coded layout.
 - URL options: `?view=hero|front|left|right|top|outlet|out1`, `&time=day|dusk|night`, `&fx=festive|warm|classic|candy|rainbow|chase|twinkle|icicle|royal|patriot`, `&net=warm|match|multi|off`, `&hl=1`, `&clean=1`, `&specs=<component>` (for example `specs=B`), `&hover=<component>`, `&dims=1`, `&m=ax,ay,az,bx,by,bz` (measurements in feet, several separated by `;`).
 
 Units are feet. The model is approximate and not a measured installation drawing. Prices are planning estimates from the report.

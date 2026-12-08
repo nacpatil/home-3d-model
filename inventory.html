@@ -68,6 +68,11 @@ td.go a{white-space:nowrap;font-weight:600;font-size:14px}
 .opt li{margin:4px 0}
 .notes{color:var(--mute);font-size:14px;max-width:80ch}
 .notes li{margin:6px 0}
+.tw{overflow-x:auto}
+.lbar{height:10px;border-radius:5px;background:var(--line);margin:12px 0 4px;overflow:hidden}
+.lbar i{display:block;height:100%;background:var(--green)}
+tr.lt td{font-weight:700;border-bottom:2px solid var(--line)}
+#loadTbl small{color:var(--mute)}
 footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -89,7 +94,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
       <button id="copy" type="button">Copy list</button>
       <button id="reset" type="button">Clear ticks</button>
     </div>
-    <h1 id="title">Shopping list: $620.79 in materials</h1>
+    <h1 id="title">Shopping list: $650.35 in materials</h1>
     <p class="lede">Everything to buy for the 2026 outdoor lighting plan: the permanent roof lights, shrub nets, entrance decor and the power accessories. Tick items off as you buy them; ticks stay in this browser.</p>
     <div class="figs" id="figs"></div>
   </div>
@@ -102,12 +107,20 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
     <div class="keys" id="keys"></div>
 
     <div class="meter" aria-live="polite">
-      <b id="boughtTxt">Bought $0.00 of $620.79</b>
+      <b id="boughtTxt">Bought $0.00 of $650.35</b>
       <div class="bar"><i id="boughtBar"></i></div>
       <span id="leftTxt"></span>
     </div>
 
     <div id="sections"></div>
+
+    <section class="sec" id="load">
+      <h2>Load on the door outlet</h2>
+      <p id="loadLede"></p>
+      <div class="tw"><table id="loadTbl"></table></div>
+      <div class="lbar"><i id="loadBar"></i></div>
+      <ul class="notes" id="loadNotes"></ul>
+    </section>
 
     <section class="sec">
       <h2>Optional and not included</h2>
@@ -119,7 +132,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
       <h2>Before you order</h2>
       <ul class="notes">
         <li>Prices are planning estimates from the project report (5 Dec 2026). Tax, reindeer, optional decor, outlet upgrades and any extra tracks are excluded.</li>
-        <li>Order the roof kit first and ask the installer to confirm any proprietary Gen 2 extensions before the install date. Without the extension allowance, materials are $585.79.</li>
+        <li>Order the roof kit first and ask the installer to confirm any proprietary Gen 2 extensions before the install date. Without the extension allowance, materials are $615.35.</li>
         <li>Labour for the roofline install is estimated at $400–700 and is not a confirmed quote. Hire an insured, experienced installer; the roof is 12:12 (45°).</li>
         <li>Use outdoor-rated accessories and keep every electrical connection off the ground. Solar lanterns need enough daylight on the walk.</li>
         <li>Shop links open an Amazon search for an item that matches the spec; check the listing against the "What to buy" notes.</li>
@@ -131,7 +144,7 @@ footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
 <div id="toast" role="status"></div>
 
 <script type="module">
-import { CATEGORIES, ITEMS, OPTIONAL, LABOR, money, total } from './inventory.js';
+import { CATEGORIES, ITEMS, OPTIONAL, LABOR, POWER_LOAD, loadTotals, money, total } from './inventory.js';
 {
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -173,6 +186,17 @@ import { CATEGORIES, ITEMS, OPTIONAL, LABOR, money, total } from './inventory.js
       </tbody></table></section>`;
   }).join('');
 
+  {
+    const T = loadTotals(), L = POWER_LOAD;
+    $('loadLede').textContent = `Everything on the front-door GFCI draws about ${T.typA.toFixed(1)} A typically and ${T.maxA.toFixed(1)} A at worst, ${Math.round(T.pctMax * 100)}% of the ${T.limitA} A a ${L.breakerA} A circuit can carry continuously. Not too much.`;
+    $('loadTbl').innerHTML = '<tr><th>Item</th><th class="n">Typical</th><th class="n">Worst case</th></tr>' +
+      L.rows.map(r => `<tr><td>${esc(r.name)}${r.note ? ` <small>(${esc(r.note)})</small>` : ''}</td><td class="n">${r.typ} W</td><td class="n">${r.max} W</td></tr>`).join('') +
+      `<tr class="lt"><td>Total</td><td class="n">${T.typ} W · ${T.typA.toFixed(1)} A</td><td class="n">${T.max} W · ${T.maxA.toFixed(1)} A</td></tr>` +
+      `<tr><td>Safe continuous limit (${L.breakerA} A circuit at ${L.volts} V, 80%)</td><td class="n" colspan="2">${T.limit} W · ${T.limitA} A</td></tr>`;
+    $('loadBar').style.width = (T.pctMax * 100).toFixed(1) + '%';
+    $('loadNotes').innerHTML = L.notes.map(n => `<li>${esc(n)}</li>`).join('') +
+      '<li>Watts are typical figures for these kinds of products, not measured: check the roof kit adapter label and a net’s tag.</li>';
+  }
   $('optional').innerHTML = OPTIONAL.map(o => `<li>${esc(o.name)}${o.price ? ` &middot; about ${money(o.price)}` : ' &middot; priced separately'}</li>`).join('')
     + `<li>Installer labour &middot; ${money(LABOR[0])}–${money(LABOR[1])} (estimate, not a quote)</li>`;
 
