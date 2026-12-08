@@ -31,6 +31,6 @@ Then open http://127.0.0.1:8000/. It loads three.js from unpkg, so it needs an i
 - **Shrub net lights:** warm white, match the roof effect, multicolour or off.
 - **Measure (M):** click two points to measure (snaps to corners, hold Alt to place freely); **Dimensions** shows the blueprint widths and heights.
 - **Components legend:** hover a row, or point at an item on the house, to isolate it; click an item on the house for its specs; untick to hide, **Specs** opens what the component is and the ideal item to buy. **Plan highlights** shows the colour-coded layout.
-- URL options: `?view=hero|front|left|right|top|outlet|out1`, `&time=day|dusk|night`, `&fx=festive|warm|classic|candy|rainbow|chase|twinkle|icicle|royal|patriot`, `&net=warm|match|multi|off`, `&hl=1`, `&clean=1`, `&specs=<component>` (for example `specs=B`), `&hover=<component>`, `&dims=1`, `&m=ax,ay,az,bx,by,bz` (measurements in feet, several separated by `;`).
+- URL options: `?view=hero|front|left|right|top|outlet|out1`, `&time=day|dusk|night`, `&fx=festive|warm|classic|candy|rainbow|chase|twinkle|icicle|royal|patriot`, `&net=warm|match|multi|off`, `&hl=0` (plan highlights are on by default), `&clean=1`, `&specs=<component>` (for example `specs=B`), `&hover=<component>`, `&dims=1`, `&m=ax,ay,az,bx,by,bz` (measurements in feet, several separated by `;`).
 
 Units are feet. The model is approximate and not a measured installation drawing. Prices are planning estimates from the report.

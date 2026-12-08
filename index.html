@@ -1282,7 +1282,7 @@ setView(q.get('view') || 'hero');
 setFx(q.get('fx') || 'festive');
 setNet(q.get('net') || 'warm');
 setTime(q.get('time') || (q.get('night') === '1' ? 'night' : 'dusk'));
-setHighlights(q.get('hl') === '1');
+setHighlights(q.get('hl') !== '0');                     // plan highlights on by default; ?hl=0 turns them off
 if (q.get('clean') === '1') clean(true);
 if (q.get('dims') === '1') document.getElementById('dims').click();
 if (q.get('m')) {                                       // e.g. ?m=0,0,-8.6,0,18,-8.6 (ax,ay,az,bx,by,bz; several separated by ;)
